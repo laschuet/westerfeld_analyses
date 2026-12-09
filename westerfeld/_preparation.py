@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+from _settings import EXCLUDE_LOW_PHYLUM, LOW_PHYLUM, MIN_GROUP_SIZE, MIN_READS, SEED
 
 EXPERIMENT_COLUMNS = [
     "Experimental_Year",
@@ -15,30 +16,9 @@ EXPERIMENT_COLUMNS = [
     "Precrop",
 ]
 
-YEARS = 2019
-CROPS = ["Winter wheat 1", "Winter wheat 2"]
-HABITATS = ["Field_Soil", "Rhizosphere"]
-KINGDOMS = ["Fungi", "Bacteria"]
-TAXONOMY = "Genus"
-
-# Samples with a low share of reads in one phylum, per kingdom: (phylum,
-# threshold). In 2019 winter wheat, the share of Actinomycetota reads splits the
-# bacterial samples into two groups: about half have at most 4.3 % (median
-# 1.5 %), the others at least 5.1 % (median 21 %). The low samples cluster in
-# winter wheat 1 (suspected technical cause: extraction/PCR/sequencing batch).
-LOW_PHYLUM = {"Bacteria": ("Actinomycetota", 0.05)}
-
-# Global switch: if True, `common_preparation` removes the samples flagged by
-# LOW_PHYLUM, so every analysis (ordination, NCM, co-occurrence, taxa
-# prediction) works without them. Set to False to keep them.
-EXCLUDE_LOW_PHYLUM = False
-
-# Minimum number of reads per sample: `rarefy` removes samples with fewer reads
-# before rarefying to the smallest remaining sample, so one very shallow sample
-# does not set the depth for all others. In 2019 winter wheat, this affects
-# only one bacterial sample (2,392 reads; next smallest 6,585), which is also a
-# low-Actinomycetota sample. 0 disables the filter.
-MIN_READS = 6000
+# Columns that identify a plot. A field soil and a rhizosphere sample with the
+# same values come from the same plot.
+PLOT_COLUMNS = ["Experimental_Year", "Crop", "Beneficial", "Treatment", "Replicate"]
 
 
 def resolve_filter(values, df, column):
@@ -308,7 +288,7 @@ def precrop(row):
         return "Winter barley"
 
 
-def rarefy(df, seed=42):
+def rarefy(df, seed=SEED):
     """
     Perform rarefaction: remove samples with fewer than MIN_READS reads, then
     subsample the reads of every remaining sample without replacement to the
@@ -553,8 +533,8 @@ def filter_prevalence(df, min_prevalence):
 
 def mclr(df, pseudocount=1):
     """
-    Modified centered log-ratio transform (Yoon et al. 2019; rows = samples,
-    columns = taxa).
+    Modified centered log-ratio transform (Yoon et al. 2019,
+    doi:10.3389/fgene.2019.00516, Section 2.3; rows = samples, columns = taxa).
 
     The CLR is taken over each sample's non-zero entries; zeros stay zero. All
     non-zero values are then shifted by one global constant (|min CLR| +
@@ -565,3 +545,34 @@ def mclr(df, pseudocount=1):
     clr = log.sub(log.mean(axis=1), axis=0)
     shift = abs(min(clr.min().min(), 0)) + pseudocount
     return (clr + shift).fillna(0)
+
+
+def sample_groups(df):
+    """Experiment columns of `df` as a DataFrame plus `Group` (year x crop [x beneficial])."""
+    metadata = df.index.to_frame(index=False)
+    metadata["Group"] = (
+        metadata["Experimental_Year"].astype(str) + " " + metadata["Crop"]
+    )
+    beneficial = metadata.groupby("Group")["Beneficial"].transform("nunique") > 1
+    metadata.loc[beneficial, "Group"] += " " + metadata.loc[beneficial, "Beneficial"]
+    return metadata
+
+
+def paired_samples(df):
+    """
+    Field soil and rhizosphere samples of the same plots, in the same order. Groups with
+    fewer than MIN_GROUP_SIZE samples per habitat are left out.
+    """
+    metadata = sample_groups(df).rename_axis("row").reset_index()
+    metadata = metadata[
+        metadata.groupby("Group")["Group"].transform("size") >= 2 * MIN_GROUP_SIZE
+    ]
+    fs = metadata[metadata["Habitat"] == "Field_Soil"].set_index(PLOT_COLUMNS)
+    rh = metadata[metadata["Habitat"] == "Rhizosphere"].set_index(PLOT_COLUMNS)
+    plots = fs.index.intersection(rh.index)
+    fs, rh = fs.loc[plots], rh.loc[plots]
+    return (
+        df.iloc[fs["row"]].reset_index(drop=True),
+        df.iloc[rh["row"]].reset_index(drop=True),
+        fs[["Group", "Tillage", "Fertilization"]].reset_index(),
+    )

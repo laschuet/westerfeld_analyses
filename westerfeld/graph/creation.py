@@ -1,18 +1,20 @@
 # import warnings
 
+from abc import ABC, abstractmethod
+
 import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 import pandas as pd
-
-from abc import ABC, abstractmethod
-
-from scipy.stats import spearmanr, t as student_t
+from scipy.stats import spearmanr
+from scipy.stats import t as student_t
 from sklearn.covariance import GraphicalLassoCV
 from sklearn.preprocessing import StandardScaler
 
-from graph.niche import _annotate_niche
+from _settings import MIN_PREVALENCE, SEED
 from _utils import _annotate_kingdoms
+from graph.niche import _annotate_niche
+
 
 class GraphCreationMethod(ABC):
     @abstractmethod
@@ -24,12 +26,14 @@ class GraphCreationMethod(ABC):
     ) -> nx.Graph:
         pass
 
+
 class CorrelationGraph(GraphCreationMethod):
-    # Only taxa present in at least 50 % of the samples are kept (Goberna &
-    # Verdú 2022). Rare taxa that co-occur in one or two samples reach |rho| ~ 1
-    # by chance: without the filter, ~20 % of the edges also appear when each
-    # taxon is shuffled independently (see `chance_edges`); with it, < 1 %.
-    min_prevalence = 0.5
+    # Only taxa present in at least MIN_PREVALENCE (50 %) of the samples are
+    # kept (see _settings.py). Rare taxa that co-occur in one or two samples
+    # reach |rho| ~ 1 by chance: without the filter, ~20 % of the edges also
+    # appear when each taxon is shuffled independently (see `chance_edges`);
+    # with it, < 1 %.
+    min_prevalence = MIN_PREVALENCE
     # Sample-index levels whose group means are removed from each taxon before
     # correlating, e.g. ("Crop", "Treatment"): edges then show co-variation
     # within the same crop and management instead of shared responses to them.
@@ -75,7 +79,7 @@ class CorrelationGraph(GraphCreationMethod):
         keep = (np.abs(corr[i, j]) >= self.threshold) & (pval[i, j] <= 0.05)
         return i[keep], j[keep], corr[i[keep], j[keep]]
 
-    def chance_edges(self, df, n_shuffles=10, seed=42):
+    def chance_edges(self, df, n_shuffles=10, seed=SEED):
         """
         Expected number of edges without any association: the values of each
         taxon are shuffled independently across samples (keeping each taxon's
@@ -109,6 +113,7 @@ class CorrelationGraph(GraphCreationMethod):
         if df_lookup is not None and niche is not None:
             _annotate_niche(G, df_lookup, niche)
         return G
+
 
 class GlassoGraph(GraphCreationMethod):
     # Graphical Lasso inverts the taxa covariance, which is singular when there
@@ -222,3 +227,4 @@ class GlassoGraph(GraphCreationMethod):
         cb.ax.tick_params(labelsize=14)
         path = f"covariance_matrix_{postfix}.png"
         plt.savefig(path, dpi=300, bbox_inches="tight")
+

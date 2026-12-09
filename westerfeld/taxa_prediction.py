@@ -1,12 +1,10 @@
 import math
+from dataclasses import dataclass
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import shap
-
-from dataclasses import dataclass
-
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.metrics import r2_score, roc_auc_score
 from sklearn.model_selection import KFold
@@ -18,6 +16,7 @@ from _preparation import (
     rarefied_taxa_table,
     relative_abundances,
 )
+from _settings import SEED
 
 
 @dataclass
@@ -120,11 +119,11 @@ def predict_abundance(features, runs, rng):
         X = features.drop(columns=[target])
         y = features[target].to_numpy()
 
-        kfold = KFold(n_splits=10, shuffle=True, random_state=42)
+        kfold = KFold(n_splits=10, shuffle=True, random_state=SEED)
         train_trues, train_preds, test_trues, test_preds = [], [], [], []
         fold_shap = []
         for train_index, test_index in kfold.split(X):
-            rf = RandomForestRegressor(random_state=42, n_jobs=-1)
+            rf = RandomForestRegressor(random_state=SEED, n_jobs=-1)
             rf.fit(X.iloc[train_index], y[train_index])
             train_trues.extend(y[train_index])
             train_preds.extend(rf.predict(X.iloc[train_index]))
@@ -132,7 +131,9 @@ def predict_abundance(features, runs, rng):
             test_preds.extend(rf.predict(X.iloc[test_index]))
             X_test = X.iloc[test_index]
             fold_shap.append(
-                pd.DataFrame(fold_shap_values(rf, X_test), index=X_test.index, columns=X.columns)
+                pd.DataFrame(
+                    fold_shap_values(rf, X_test), index=X_test.index, columns=X.columns
+                )
             )
 
         shap_df = pd.concat(fold_shap)
@@ -162,11 +163,11 @@ def predict_presence(features, presence, targets, runs, rng):
         X = features.drop(columns=[target], errors="ignore")
         y = presence[target].to_numpy()
 
-        kfold = KFold(n_splits=10, shuffle=True, random_state=42)
+        kfold = KFold(n_splits=10, shuffle=True, random_state=SEED)
         test_trues, test_scores = [], []
         fold_shap = []
         for train_index, test_index in kfold.split(X):
-            clf = RandomForestClassifier(random_state=42, n_jobs=-1)
+            clf = RandomForestClassifier(random_state=SEED, n_jobs=-1)
             clf.fit(X.iloc[train_index], y[train_index])
             test_trues.extend(y[test_index])
             test_scores.extend(positive_class_proba(clf, X.iloc[test_index]))
@@ -221,7 +222,7 @@ def taxa_prediction(
     features = mclr(filter_prevalence(df, min_prevalence))
     print(f"Samples: {features.shape[0]}, feature taxa: {features.shape[1]}")
 
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(SEED)
 
     print("Predicting relative abundance for every prevalent taxon...")
     (
@@ -334,9 +335,7 @@ def plot_top_shap_summaries(
     Grid of SHAP beeswarms for the best-predicted targets (highest `metric`
     among those above `threshold`). Targets without SHAP values are skipped.
     """
-    ranked = results[results[metric] > threshold].sort_values(
-        metric, ascending=False
-    )
+    ranked = results[results[metric] > threshold].sort_values(metric, ascending=False)
     targets = [
         row.taxon
         for row in ranked.itertuples()
@@ -348,13 +347,13 @@ def plot_top_shap_summaries(
 
     ncols = min(2, len(targets))
     nrows = math.ceil(len(targets) / ncols)
-    fig, axs = plt.subplots(
-        nrows, ncols, figsize=(8 * ncols, 5 * nrows), squeeze=False
-    )
+    fig, axs = plt.subplots(nrows, ncols, figsize=(8 * ncols, 5 * nrows), squeeze=False)
     axs = axs.reshape(-1)
     for ax, target in zip(axs, targets):
-        plot_shap_summary(shap_frames[target], features, target, ax=ax, max_display=max_display)
-    for ax in axs[len(targets):]:
+        plot_shap_summary(
+            shap_frames[target], features, target, ax=ax, max_display=max_display
+        )
+    for ax in axs[len(targets) :]:
         ax.set_visible(False)
 
     fig.suptitle(f"SHAP summary of best-predicted targets ({metric})")

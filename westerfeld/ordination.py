@@ -1,30 +1,34 @@
+from dataclasses import dataclass
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
-from dataclasses import dataclass
-
 from matplotlib.lines import Line2D
-from sklearn.manifold import TSNE, trustworthiness
-
 from skbio import DistanceMatrix
 from skbio.stats.distance import (
     permanova as skbio_permanova,
+)
+from skbio.stats.distance import (
     permdisp as skbio_permdisp,
 )
+from sklearn.manifold import TSNE, trustworthiness
 from sklearn.metrics.pairwise import pairwise_distances
 
-
 from _preparation import (
-    CROPS,
-    KINGDOMS,
-    TAXONOMY,
-    YEARS,
     common_preparation,
     rarefied_taxa_table,
     relative_abundances,
 )
-
+from _settings import (
+    CROP_LABELS,
+    CROPS,
+    HABITAT_COLORS,
+    HABITAT_LABELS,
+    KINGDOMS,
+    SEED,
+    TAXONOMY,
+    YEARS,
+)
 
 # Bray-Curtis is the standard dissimilarity for (relative) abundance data, so
 # ordination runs on relative abundances directly -- no mCLR. A non-Euclidean
@@ -64,7 +68,7 @@ def _distance_matrix(df_relative):
     return DistanceMatrix(distances, ids)
 
 
-def permanova(df_relative, factor, permutations=999, seed=42):
+def permanova(df_relative, factor, permutations=999, seed=SEED):
     """
     PERMANOVA: does community composition differ across the groups of `factor`
     (an experimental factor in the sample index)?
@@ -78,7 +82,7 @@ def permanova(df_relative, factor, permutations=999, seed=42):
     )
 
 
-def permdisp(df_relative, factor, test="median", permutations=999, seed=42):
+def permdisp(df_relative, factor, test="median", permutations=999, seed=SEED):
     """
     PERMDISP / betadisper: do the groups of `factor` differ in multivariate
     dispersion (spread around their centroid)?
@@ -97,6 +101,7 @@ def permdisp(df_relative, factor, test="median", permutations=999, seed=42):
         seed=seed,
     )
 
+
 def _tsne(df_relative, perplexity):
     tsne = TSNE(
         metric=METRIC,
@@ -104,7 +109,7 @@ def _tsne(df_relative, perplexity):
         method="exact",
         perplexity=perplexity,
         n_jobs=-1,
-        random_state=42,
+        random_state=SEED,
     )
     embedding = tsne.fit_transform(df_relative)
     trust = trustworthiness(df_relative, embedding, metric=METRIC)
@@ -136,9 +141,9 @@ def scan_perplexity(df_relative, step=5):
 
 def ordination(type_label, df_relative, perplexity):
     """
-        Compute a 2D t-SNE ordination of community composition (Bray-Curtis on
-        relative abundances). The returned embedding keeps the per-sample metadata
-        index, so it can be coloured/marked by any experimental factor afterwards.
+    Compute a 2D t-SNE ordination of community composition (Bray-Curtis on
+    relative abundances). The returned embedding keeps the per-sample metadata
+    index, so it can be coloured/marked by any experimental factor afterwards.
     """
     print(f"Learning manifold over {df_relative.shape[0]} samples...")
     embedding, kl_divergence, trust = _tsne(df_relative, perplexity)
@@ -156,19 +161,18 @@ def ordination(type_label, df_relative, perplexity):
 
 def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.png"):
     """
-        Plot KL divergence and trustworthiness against perplexity for multiple type labels.
-        `scans` is a dictionary: {'Bacteria': scan_df, 'Fungi': scan_df}
+    Plot KL divergence and trustworthiness against perplexity for multiple type labels.
+    `scans` is a dictionary: {'Bacteria': scan_df, 'Fungi': scan_df}
     """
     fig, axes = plt.subplots(2, 2, figsize=(12, 10))
 
-    labels = ['A', 'C', 'B', 'D']
+    labels = ["A", "C", "B", "D"]
     label_idx = 0
-    
+
     for col_idx, (type_label, scan) in enumerate(scans.items()):
-        
         max_trust_idx = scan["trustworthiness"].idxmax()
         max_trust_val = scan["trustworthiness"].max()
-        
+
         kl_at_max_trust = scan.loc[max_trust_idx, "kl_divergence"]
 
         axes[0, col_idx].plot(scan.index, scan["trustworthiness"])
@@ -176,7 +180,9 @@ def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.png"):
         axes[0, col_idx].set_ylabel("trustworthiness")
         axes[0, col_idx].grid(True)
 
-        axes[0, col_idx].scatter(max_trust_idx, max_trust_val, color='red', s=100, zorder=5, label='Maximum')
+        axes[0, col_idx].scatter(
+            max_trust_idx, max_trust_val, color="red", s=100, zorder=5, label="Maximum"
+        )
         axes[0, col_idx].legend()
 
         axes[1, col_idx].plot(scan.index, scan["kl_divergence"])
@@ -184,16 +190,37 @@ def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.png"):
         axes[1, col_idx].set_xlabel("perplexity")
         axes[1, col_idx].set_ylabel(r"$D_{KL}$")
         axes[1, col_idx].grid(True)
-        
-        axes[1, col_idx].scatter(max_trust_idx, kl_at_max_trust, color='red', s=100, zorder=5, label='Selected Perplexity')
+
+        axes[1, col_idx].scatter(
+            max_trust_idx,
+            kl_at_max_trust,
+            color="red",
+            s=100,
+            zorder=5,
+            label="Selected Perplexity",
+        )
         axes[1, col_idx].legend()
 
-        axes[0, col_idx].text(0.05, 0.95, labels[label_idx], transform=axes[0, col_idx].transAxes, 
-                              fontsize=16, fontweight='bold', va='top')
+        axes[0, col_idx].text(
+            0.05,
+            0.95,
+            labels[label_idx],
+            transform=axes[0, col_idx].transAxes,
+            fontsize=16,
+            fontweight="bold",
+            va="top",
+        )
         label_idx += 1
-        
-        axes[1, col_idx].text(0.05, 0.95, labels[label_idx], transform=axes[1, col_idx].transAxes, 
-                              fontsize=16, fontweight='bold', va='top')
+
+        axes[1, col_idx].text(
+            0.05,
+            0.95,
+            labels[label_idx],
+            transform=axes[1, col_idx].transAxes,
+            fontsize=16,
+            fontweight="bold",
+            va="top",
+        )
         label_idx += 1
 
     fig.tight_layout()
@@ -201,31 +228,39 @@ def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.png"):
     return fig
 
 
-def plot_ordination_multi(results, stats, color_by, marker_by=None, path="Fig1_ordination_combined.png"):
+def plot_ordination_multi(
+    results, stats, color_by, marker_by=None, path="Fig1_ordination_combined.png"
+):
     """
-        Scatter the t-SNE embedding for multiple type labels side by side.
-        `results` is a dictionary: {'Bacteria': result_obj, 'Fungi': result_obj}
-        `stats` is a dictionary: {'Bacteria': (permanova_res, permdisp_res), ...}
+    Scatter the t-SNE embedding for multiple type labels side by side.
+    `results` is a dictionary: {'Bacteria': result_obj, 'Fungi': result_obj}
+    `stats` is a dictionary: {'Bacteria': (permanova_res, permdisp_res), ...}
     """
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 
     # One color per `color_by` and one marker per `marker_by` category, used for
     # both the points and the legend.
     def categories(level):
-        return sorted({c for r in results.values() for c in r.embedding.index.get_level_values(level)})
+        return sorted(
+            {
+                c
+                for r in results.values()
+                for c in r.embedding.index.get_level_values(level)
+            }
+        )
 
-    colors = ['#FF8C00', '#2E8B57']
-    markers = ['o', '^']
-    color_map = {c: colors[i % len(colors)] for i, c in enumerate(categories(color_by))}
-    marker_map = {} if marker_by is None else {
-        m: markers[i % len(markers)] for i, m in enumerate(categories(marker_by))
+    colors = list(HABITAT_COLORS.values())
+    markers = ["o", "^"]
+    color_map = {
+        c: HABITAT_COLORS.get(c, colors[i % len(colors)])
+        for i, c in enumerate(categories(color_by))
     }
-    abbreviations = {
-        "Field_Soil": "FS",
-        "Rhizosphere": "RH",
-        "Winter wheat 1": "WW1",
-        "Winter wheat 2": "WW2",
-    }
+    marker_map = (
+        {}
+        if marker_by is None
+        else {m: markers[i % len(markers)] for i, m in enumerate(categories(marker_by))}
+    )
+    abbreviations = {**HABITAT_LABELS, **CROP_LABELS}
 
     for ax, (type_label, result) in zip(axes, results.items()):
         x = result.embedding["x"].to_numpy()
@@ -233,19 +268,20 @@ def plot_ordination_multi(results, stats, color_by, marker_by=None, path="Fig1_o
         color_values = result.embedding.index.get_level_values(color_by)
 
         perm_res, disp_res = stats[type_label]
-        p_val_perm = perm_res['p-value']
+        p_val_perm = perm_res["p-value"]
         # R^2 (share of variation explained by habitat) from pseudo-F:
         # F = (R^2 / (g - 1)) / ((1 - R^2) / (n - g))
-        f_stat = perm_res['test statistic']
-        n, g = perm_res['sample size'], perm_res['number of groups']
+        f_stat = perm_res["test statistic"]
+        n, g = perm_res["sample size"], perm_res["number of groups"]
         r2_perm = f_stat * (g - 1) / (f_stat * (g - 1) + (n - g))
-        p_val_disp = disp_res['p-value']
+        p_val_disp = disp_res["p-value"]
 
         perm_str = "p < 0.001" if p_val_perm < 0.001 else f"p = {p_val_perm:.3f}"
         disp_str = "p < 0.001" if p_val_disp < 0.001 else f"p = {p_val_disp:.3f}"
 
-        stat_text = (f"PERMANOVA: $R^2$ = {r2_perm:.2f}, {perm_str}\n"
-                     f"PERMDISP:  {disp_str}")
+        stat_text = (
+            f"PERMANOVA: $R^2$ = {r2_perm:.2f}, {perm_str}\nPERMDISP:  {disp_str}"
+        )
 
         ax.set_title(
             f"{type_label}\n"
@@ -254,39 +290,71 @@ def plot_ordination_multi(results, stats, color_by, marker_by=None, path="Fig1_o
         ax.set_xlabel("t-SNE 1")
         ax.set_ylabel("t-SNE 2")
 
-        ax.text(0.02, 0.98, stat_text, transform=ax.transAxes,
-                fontsize=10, verticalalignment='top', color='black',
-                bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+        ax.text(
+            0.02,
+            0.98,
+            stat_text,
+            transform=ax.transAxes,
+            fontsize=10,
+            verticalalignment="top",
+            color="black",
+            bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.8},
+        )
 
         marker_values = (
-            None if marker_by is None else result.embedding.index.get_level_values(marker_by)
+            None
+            if marker_by is None
+            else result.embedding.index.get_level_values(marker_by)
         )
         for color_category, color in color_map.items():
-            for marker_category, marker in (marker_map.items() or [(None, "o")]):
+            for marker_category, marker in marker_map.items() or [(None, "o")]:
                 mask = color_values == color_category
                 if marker_values is not None:
                     mask &= marker_values == marker_category
                 ax.scatter(x[mask], y[mask], marker=marker, color=color)
 
     def header(text):
-        return Line2D([0], [0], marker='o', color='w', label=text, markerfacecolor='none', markersize=0)
+        return Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            label=text,
+            markerfacecolor="none",
+            markersize=0,
+        )
 
     legend_elements = [header(color_by)] + [
-        Line2D([0], [0], marker='o', color='w', markerfacecolor=color, markersize=10,
-               label=abbreviations.get(category, category))
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor=color,
+            markersize=10,
+            label=abbreviations.get(category, category),
+        )
         for category, color in color_map.items()
     ]
     if marker_map:
         legend_elements += [header(marker_by)] + [
-            Line2D([0], [0], marker=marker, color='black', markerfacecolor='black', markersize=10,
-                   linestyle='none', label=abbreviations.get(category, category))
+            Line2D(
+                [0],
+                [0],
+                marker=marker,
+                color="black",
+                markerfacecolor="black",
+                markersize=10,
+                linestyle="none",
+                label=abbreviations.get(category, category),
+            )
             for category, marker in marker_map.items()
         ]
 
-    fig.legend(handles=legend_elements, loc='center left', bbox_to_anchor=(1.0, 0.5))
+    fig.legend(handles=legend_elements, loc="center left", bbox_to_anchor=(1.0, 0.5))
 
     fig.tight_layout()
-    fig.savefig(path, bbox_inches='tight')
+    fig.savefig(path, bbox_inches="tight")
     return fig
 
 
@@ -299,7 +367,12 @@ def main():
     # these same relative abundances.
     prepared = {
         type_label: _prepare_relative_abundances(
-            type_label, TAXONOMY, years=YEARS, habitats=None, beneficials=None, crops=CROPS
+            type_label,
+            TAXONOMY,
+            years=YEARS,
+            habitats=None,
+            beneficials=None,
+            crops=CROPS,
         )
         for type_label in KINGDOMS
     }
@@ -317,13 +390,15 @@ def main():
 
     optimal_perplexities = {}
     for type_label, scan in all_scans.items():
-        best_perp = scan["trustworthiness"].idxmax()      
+        best_perp = scan["trustworthiness"].idxmax()
         optimal_perplexities[type_label] = best_perp
 
     for type_label in KINGDOMS:
         current_perplexity = optimal_perplexities[type_label]
 
-        print(f"Calculating Ordination for {type_label} with perplexity={current_perplexity}...")
+        print(
+            f"Calculating Ordination for {type_label} with perplexity={current_perplexity}..."
+        )
 
         result = ordination(
             type_label, prepared[type_label], perplexity=current_perplexity
@@ -338,12 +413,9 @@ def main():
         )
 
     plot_ordination_multi(
-        all_results,
-        all_stats,
-        "Habitat",
-        "Crop", 
-        path="Fig1_ordination_combined.png"
+        all_results, all_stats, "Habitat", "Crop", path="Fig1_ordination_combined.png"
     )
+
 
 if __name__ == "__main__":
     main()

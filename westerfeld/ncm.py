@@ -1,21 +1,23 @@
+from dataclasses import dataclass
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy as sp
-
-from dataclasses import dataclass
-
-from lmfit import Parameters, Model
+from lmfit import Model, Parameters
 
 from _preparation import (
+    common_preparation,
+    rarefied_taxa_table,
+    relative_abundances,
+)
+from _settings import (
     CROPS,
+    HABITAT_LABELS,
     HABITATS,
     KINGDOMS,
     TAXONOMY,
     YEARS,
-    common_preparation,
-    rarefied_taxa_table,
-    relative_abundances,
 )
 
 
@@ -79,7 +81,7 @@ def fit_ncm(type_label, label, df_abs):
     df_rel_taxa_abundances = relative_abundances(df_abs)
 
     print("Computing mean relative abundances and occurrence frequencies...", end="")
-    n_samples, n_taxa = df_rel_taxa_abundances.shape
+    n_samples, _ = df_rel_taxa_abundances.shape  # n_samples x n_taxa
     taxa = df_rel_taxa_abundances.columns.to_numpy()
     mean_rel_taxa_abundances = df_rel_taxa_abundances.mean().to_numpy()
     occurrence_frequencies = (
@@ -160,16 +162,17 @@ def plot_ncm(result, ax):
 
 def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.png"):
     """
-        Creates a 2x2 plot grid for Fungi and Bacteria.
-        Top: Fungi, Bottom: Bacteria.
-        Left: Field Soil, Right: Rhizosphere.
+    Creates a 2x2 plot grid for Fungi and Bacteria.
+    Top: Fungi, Bottom: Bacteria.
+    Left: Field Soil, Right: Rhizosphere.
     """
-    
+
     types_order = ["Fungi", "Bacteria"]
     habitats_order = ["Field_Soil", "Rhizosphere"]
-    
+
     fig, axs = plt.subplots(
-        2, 2,
+        2,
+        2,
         figsize=(12, 10),
         sharex=True,
         sharey=True,
@@ -183,30 +186,53 @@ def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.png"):
         results = results_nested.get(type_label, [])
         for col_idx, habitat_label in enumerate(habitats_order):
             res = next((r for r in results if r.label == habitat_label), None)
-            
+
             ax = axs[row_idx, col_idx]
-            
+
             if res:
                 plot_ncm(res, ax=ax)
                 ax.set_title("")  # No titel
 
                 # Panel Label (A, B, C, D) in the top left corner
-                ax.text(0.02, 0.98, panel_labels[label_idx], transform=ax.transAxes,
-                        fontsize=14, fontweight='bold', verticalalignment='top',
-                        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.8))
+                ax.text(
+                    0.02,
+                    0.98,
+                    panel_labels[label_idx],
+                    transform=ax.transAxes,
+                    fontsize=14,
+                    fontweight="bold",
+                    verticalalignment="top",
+                    bbox={
+                        "boxstyle": "round,pad=0.3",
+                        "facecolor": "white",
+                        "edgecolor": "none",
+                        "alpha": 0.8,
+                    },
+                )
 
                 # R^2 value positioned slightly below the panel label
                 text_str = f"$R^2 = {res.rsquared:.4f}$"
-                ax.text(0.05, 0.88, text_str, transform=ax.transAxes,
-                        fontsize=10, verticalalignment='top',
-                        bbox=dict(boxstyle="round", facecolor="white", alpha=0.8, edgecolor="none"))
+                ax.text(
+                    0.05,
+                    0.88,
+                    text_str,
+                    transform=ax.transAxes,
+                    fontsize=10,
+                    verticalalignment="top",
+                    bbox={
+                        "boxstyle": "round",
+                        "facecolor": "white",
+                        "alpha": 0.8,
+                        "edgecolor": "none",
+                    },
+                )
 
                 # Y-axis-Label only left
                 if col_idx == 0:
                     ax.set_ylabel("Occurrence frequency")
                 else:
                     ax.set_ylabel("")
-                    
+
                 # X-axis-Label only below
                 if row_idx == 1:
                     ax.set_xlabel("log(Mean relative abundance)")
@@ -219,17 +245,33 @@ def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.png"):
 
     # Row labels (Fungi / Bacteria)
     for ax, row_name in zip(axs[:, 0], types_order):
-        ax.annotate(row_name, xy=(0, 0.5), xytext=(-ax.yaxis.labelpad - 5, 0),
-                    xycoords=ax.yaxis.label, textcoords='offset points',
-                    size='large', ha='right', va='center', rotation=90, fontweight='bold')
+        ax.annotate(
+            row_name,
+            xy=(0, 0.5),
+            xytext=(-ax.yaxis.labelpad - 5, 0),
+            xycoords=ax.yaxis.label,
+            textcoords="offset points",
+            size="large",
+            ha="right",
+            va="center",
+            rotation=90,
+            fontweight="bold",
+        )
 
     # Column labels (Field Soil / Rhizosphere)
     for ax, col_name in zip(axs[0, :], habitats_order):
         display_name = col_name.replace("_", " ")
-        ax.annotate(display_name, xy=(0.5, 1), xytext=(0, 10),
-                    xycoords='axes fraction', textcoords='offset points',
-                    size='large', ha='center', va='bottom', fontweight='bold')
-
+        ax.annotate(
+            display_name,
+            xy=(0.5, 1),
+            xytext=(0, 10),
+            xycoords="axes fraction",
+            textcoords="offset points",
+            size="large",
+            ha="center",
+            va="bottom",
+            fontweight="bold",
+        )
 
     # Add legend only once (from the first plot)
     handles, labels = axs[0, 0].get_legend_handles_labels()
@@ -242,9 +284,9 @@ def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.png"):
 
 def taxa_bounds(result):
     """
-        Return taxa partitions as a single DataFrame.
-        The returned DataFrame contains columns:
-        `Taxa`, `Mean Relative Abundance`, `Occurrence Frequency`, `Prediction`, `Habitat`
+    Return taxa partitions as a single DataFrame.
+    The returned DataFrame contains columns:
+    `Taxa`, `Mean Relative Abundance`, `Occurrence Frequency`, `Prediction`, `Habitat`
     """
     y = result.y
     below_mask = y < result.low_bound
@@ -255,35 +297,40 @@ def taxa_bounds(result):
     taxa_above = result.taxa[above_mask]
     taxa_neutral = result.taxa[neutral_mask]
 
-    habitat_map = {"Field_Soil": "FS", "Rhizosphere": "RH"}
-    habitat_code = habitat_map.get(result.label, result.label)
+    habitat_code = HABITAT_LABELS.get(result.label, result.label)
 
-    df_below = pd.DataFrame({
-        "Taxa": taxa_below,
-        "Mean Relative Abundance": result.x[below_mask],
-        "Occurrence Frequency": result.y[below_mask],
-        "Prediction": "below",
-        "Habitat": habitat_code,
-        "Kingdom": result.type_label,
-    })
+    df_below = pd.DataFrame(
+        {
+            "Taxa": taxa_below,
+            "Mean Relative Abundance": result.x[below_mask],
+            "Occurrence Frequency": result.y[below_mask],
+            "Prediction": "below",
+            "Habitat": habitat_code,
+            "Kingdom": result.type_label,
+        }
+    )
 
-    df_above = pd.DataFrame({
-        "Taxa": taxa_above,
-        "Mean Relative Abundance": result.x[above_mask],
-        "Occurrence Frequency": result.y[above_mask],
-        "Prediction": "above",
-        "Habitat": habitat_code,
-        "Kingdom": result.type_label,
-    })
+    df_above = pd.DataFrame(
+        {
+            "Taxa": taxa_above,
+            "Mean Relative Abundance": result.x[above_mask],
+            "Occurrence Frequency": result.y[above_mask],
+            "Prediction": "above",
+            "Habitat": habitat_code,
+            "Kingdom": result.type_label,
+        }
+    )
 
-    df_neutral = pd.DataFrame({
-        "Taxa": taxa_neutral,
-        "Mean Relative Abundance": result.x[neutral_mask],
-        "Occurrence Frequency": result.y[neutral_mask],
-        "Prediction": "neutral",
-        "Habitat": habitat_code,
-        "Kingdom": result.type_label,
-    })
+    df_neutral = pd.DataFrame(
+        {
+            "Taxa": taxa_neutral,
+            "Mean Relative Abundance": result.x[neutral_mask],
+            "Occurrence Frequency": result.y[neutral_mask],
+            "Prediction": "neutral",
+            "Habitat": habitat_code,
+            "Kingdom": result.type_label,
+        }
+    )
 
     df = pd.concat([df_below, df_above, df_neutral], ignore_index=True)
     return df
@@ -312,6 +359,7 @@ def ncm_results(results):
         )
     return pd.DataFrame(rows, index=[result.label for result in results])
 
+
 def compute_core_metrics(pivot, community_sizes):
     """Add ratio, fold change and category columns to the pivot table."""
     RA = pivot["Mean Relative Abundance"]
@@ -322,7 +370,11 @@ def compute_core_metrics(pivot, community_sizes):
     ra_rh = pivot["RH_RA"]
     ra_fs = pivot["FS_RA"]
 
-    if community_sizes is None or "FS" not in community_sizes or "RH" not in community_sizes:
+    if (
+        community_sizes is None
+        or "FS" not in community_sizes
+        or "RH" not in community_sizes
+    ):
         pivot["FC_RA"] = np.nan
     else:
         eps_ra_fs = 1.0 / community_sizes["FS"]
@@ -371,22 +423,29 @@ def build_prediction_contingency(pivot):
         colnames=["RH"],
         dropna=False,
     )
-    contingency = contingency.reindex(index=["above", "below", "neutral"], columns=["above", "below", "neutral"], fill_value=0)
+    contingency = contingency.reindex(
+        index=["above", "below", "neutral"],
+        columns=["above", "below", "neutral"],
+        fill_value=0,
+    )
     return contingency
 
-def plot_combined_contingency(pivot_fungi, pivot_bacteria, path="ncm_combined_contingency.png"):
+
+def plot_combined_contingency(
+    pivot_fungi, pivot_bacteria, path="ncm_combined_contingency.png"
+):
     """
-        Creates a figure with two contingency tables stacked vertically.
-        Top: Fungi (A), Bottom: Bacteria (B).
+    Creates a figure with two contingency tables stacked vertically.
+    Top: Fungi (A), Bottom: Bacteria (B).
     """
 
-    fig, axs = plt.subplots(2, 1, figsize=(10, 8)) 
-    
+    fig, axs = plt.subplots(2, 1, figsize=(10, 8))
+
     data = [(pivot_fungi, "Fungi", "A"), (pivot_bacteria, "Bacteria", "B")]
 
     for ax, (pivot, type_name, panel_label) in zip(axs, data):
         contingency = build_prediction_contingency(pivot)
-        
+
         rows = contingency.index.tolist()
         cols = contingency.columns.tolist()
         cell_text = contingency.astype(int).values.tolist()
@@ -396,7 +455,7 @@ def plot_combined_contingency(pivot_fungi, pivot_bacteria, path="ncm_combined_co
             row_colors = []
             for rh_pred in cols:
                 if fs_pred == rh_pred:
-                    row_colors.append("#B5BABB") 
+                    row_colors.append("#B5BABB")
                 elif {fs_pred, rh_pred} == {"above", "below"}:
                     row_colors.append("#4169E1")
                 else:
@@ -404,7 +463,7 @@ def plot_combined_contingency(pivot_fungi, pivot_bacteria, path="ncm_combined_co
             cell_colors.append(row_colors)
 
         ax.axis("off")
-        
+
         table = ax.table(
             cellText=cell_text,
             rowLabels=rows,
@@ -418,26 +477,56 @@ def plot_combined_contingency(pivot_fungi, pivot_bacteria, path="ncm_combined_co
         table.scale(1.2, 1.2)
 
         # 1. Panel Label (A / B) in the top left corner of the axis
-        ax.text(0.02, 0.98, panel_label, transform=ax.transAxes,
-                fontsize=14, fontweight='bold', verticalalignment='top')
+        ax.text(
+            0.02,
+            0.98,
+            panel_label,
+            transform=ax.transAxes,
+            fontsize=14,
+            fontweight="bold",
+            verticalalignment="top",
+        )
 
         # 2. Type label (Fungi / Bacteria) centered at the top
-        ax.annotate(type_name, xy=(0.5, 1.02), xycoords='axes fraction',
-                    ha='center', va='bottom', fontsize=12, fontweight='bold')
+        ax.annotate(
+            type_name,
+            xy=(0.5, 1.02),
+            xycoords="axes fraction",
+            ha="center",
+            va="bottom",
+            fontsize=12,
+            fontweight="bold",
+        )
 
         # 3. Rhizosphere (Above the table)
-        ax.annotate("Rhizosphere", xy=(0.5, 0.75), xycoords='axes fraction',
-            ha='center', va='bottom', fontsize=10, fontweight='bold')
+        ax.annotate(
+            "Rhizosphere",
+            xy=(0.5, 0.75),
+            xycoords="axes fraction",
+            ha="center",
+            va="bottom",
+            fontsize=10,
+            fontweight="bold",
+        )
 
         # 4. Field Soil (To the left of the table)
-        ax.annotate("Field Soil", xy=(-0.2, 0.5), xycoords='axes fraction',
-            ha='right', va='center', fontsize=10, fontweight='bold', rotation=90)
+        ax.annotate(
+            "Field Soil",
+            xy=(-0.2, 0.5),
+            xycoords="axes fraction",
+            ha="right",
+            va="center",
+            fontsize=10,
+            fontweight="bold",
+            rotation=90,
+        )
 
     plt.subplots_adjust(left=0.2, right=0.9, top=0.9, bottom=0.1, hspace=0.3)
-    
+
     fig.savefig(path, dpi=300)
     plt.close(fig)
     print(f"Combined contingency plot written: {path}")
+
 
 def export_report(pivot, categories, type_label):
     drop_columns = [
@@ -449,9 +538,8 @@ def export_report(pivot, categories, type_label):
         "FC_Occ",
     ]
 
-    pivot_export = (
-        pivot.drop(columns=drop_columns, errors="ignore")
-        .reindex(pivot["log2FC_RA"].abs().sort_values(ascending=False).index)
+    pivot_export = pivot.drop(columns=drop_columns, errors="ignore").reindex(
+        pivot["log2FC_RA"].abs().sort_values(ascending=False).index
     )
 
     output_path = f"ncm_result_analysis_{type_label}.xlsx"
@@ -459,9 +547,8 @@ def export_report(pivot, categories, type_label):
         pivot_export.to_excel(writer, sheet_name="All_taxa")
 
         for name, table in categories.items():
-            table_export = (
-                table.drop(columns=drop_columns, errors="ignore")
-                .reindex(table["log2FC_RA"].abs().sort_values(ascending=False).index)
+            table_export = table.drop(columns=drop_columns, errors="ignore").reindex(
+                table["log2FC_RA"].abs().sort_values(ascending=False).index
             )
             sheet_name = name[:31]
             table_export.to_excel(writer, sheet_name=sheet_name)
@@ -490,28 +577,41 @@ def main():
                 crops=CROPS,
             )
             results.append(result)
-        
+
         all_results_nested[type_label] = results
 
         taxa_dfs = []
         for r in results:
             df_taxa = taxa_bounds(r)
             taxa_dfs.append(df_taxa)
-        
+
         if taxa_dfs:
             df_all = pd.concat(taxa_dfs, ignore_index=True)
 
             taxa = df_all["Taxa"].unique()
-            habitats_codes = ["FS", "RH"]
-            full = pd.DataFrame([(t, h) for t in taxa for h in habitats_codes], columns=["Taxa", "Habitat"])
+            habitats_codes = list(HABITAT_LABELS.values())
+            full = pd.DataFrame(
+                [(t, h) for t in taxa for h in habitats_codes],
+                columns=["Taxa", "Habitat"],
+            )
             df_all = pd.merge(full, df_all, on=["Taxa", "Habitat"], how="left")
 
             # fill defaults
-            df_all["Prediction"] = df_all["Prediction"].fillna("neutral").astype(str).str.strip().replace({"": "neutral"})
+            df_all["Prediction"] = (
+                df_all["Prediction"]
+                .fillna("neutral")
+                .astype(str)
+                .str.strip()
+                .replace({"": "neutral"})
+            )
             if "Mean Relative Abundance" in df_all.columns:
-                df_all["Mean Relative Abundance"] = df_all["Mean Relative Abundance"].fillna(0)
+                df_all["Mean Relative Abundance"] = df_all[
+                    "Mean Relative Abundance"
+                ].fillna(0)
             if "Occurrence Frequency" in df_all.columns:
-                df_all["Occurrence Frequency"] = df_all["Occurrence Frequency"].fillna(0)
+                df_all["Occurrence Frequency"] = df_all["Occurrence Frequency"].fillna(
+                    0
+                )
 
             pivot = df_all.pivot_table(
                 index="Taxa",
@@ -524,9 +624,8 @@ def main():
                 aggfunc="first",
             )
 
-            label_map = {"Field_Soil": "FS", "Rhizosphere": "RH"}
             community_sizes = {
-                label_map.get(r.label, r.label): int(r.N) for r in results
+                HABITAT_LABELS.get(r.label, r.label): int(r.N) for r in results
             }
 
             pivot = compute_core_metrics(pivot, community_sizes=community_sizes)
@@ -544,7 +643,9 @@ def main():
 
     print("\nGenerating combined contingency plot...")
     if "Fungi" in all_pivots and "Bacteria" in all_pivots:
-        plot_combined_contingency(all_pivots["Fungi"], all_pivots["Bacteria"], path="Fig3_contingency.png")
+        plot_combined_contingency(
+            all_pivots["Fungi"], all_pivots["Bacteria"], path="Fig3_contingency.png"
+        )
 
 
 if __name__ == "__main__":

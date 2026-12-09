@@ -1,14 +1,14 @@
-import pandas as pd
-import numpy as np    
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 import networkx as nx
-
+import numpy as np
+import pandas as pd
 from adjustText import adjust_text
+from matplotlib.lines import Line2D
 
+from _settings import SEED
 from _utils import edge_kingdom_type
-from ncm import taxa_bounds
 from graph.comparison import _edge_color, _node_color, shared_edges
+from ncm import taxa_bounds
 
 NICHE_BY_PREDICTION = {"above": "Generalist", "below": "Specialist", "neutral": None}
 
@@ -33,11 +33,14 @@ def ncm_niche_classification(results):
             "mean_relative_abundance": bounds["Mean Relative Abundance"].to_numpy(),
             "occurrence_frequency": bounds["Occurrence Frequency"].to_numpy(),
         },
-        index=(bounds["Kingdom"].astype(str) + ":" + bounds["Taxa"].astype(str)).to_numpy(),
+        index=(
+            bounds["Kingdom"].astype(str) + ":" + bounds["Taxa"].astype(str)
+        ).to_numpy(),
     )
     counts = niche["generalist_or_specialist"].fillna("Unclassified").value_counts()
     print(f"NCM niche classification ({results[0].label}): {counts.to_dict()}")
     return niche
+
 
 # Niche of a taxon across the two habitat networks (see `niche_status`) and its
 # ring style (colour, line width) in the network plots.
@@ -69,13 +72,20 @@ def _niche_legend_handles(counts):
     """Legend entries (with counts) for the classified niche statuses."""
     return [
         plt.Line2D(
-            [0], [0], marker="o", color="w", markerfacecolor="gray", markersize=10,
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="gray",
+            markersize=10,
             label=f"{status} (n={counts[status]})",
-            markeredgecolor=color, markeredgewidth=width,
+            markeredgecolor=color,
+            markeredgewidth=width,
         )
         for status, (color, width) in NICHE_STATUS_STYLE.items()
         if status != "Other"
     ]
+
 
 def _annotate_niche(G, df_lookup, niche):
     """
@@ -87,11 +97,14 @@ def _annotate_niche(G, df_lookup, niche):
     nodes_attr = {}
     for node in G.nodes:
         if node in niche.index:
-            spec_or_gen, mean_ab, occ_freq = niche.loc[node, [
-                "generalist_or_specialist",
-                "mean_relative_abundance",
-                "occurrence_frequency",
-            ]]
+            spec_or_gen, mean_ab, occ_freq = niche.loc[
+                node,
+                [
+                    "generalist_or_specialist",
+                    "mean_relative_abundance",
+                    "occurrence_frequency",
+                ],
+            ]
         else:
             print(f"Node '{node}' has no NCM result")
             spec_or_gen, mean_ab, occ_freq = None, np.nan, np.nan
@@ -107,12 +120,13 @@ def _annotate_niche(G, df_lookup, niche):
 
     nx.set_node_attributes(G, nodes_attr)
 
+
 def extract_niche_data(graphs, labels):
     """
     Extracts niche data from graphs and returns it as a structured DataFrame.
     """
     data = []
-    
+
     for G, label in zip(graphs, labels):
         for node, attrs in G.nodes(data=True):
             mean_ab = attrs.get("mean_relative_abundance", np.nan)
@@ -121,15 +135,17 @@ def extract_niche_data(graphs, labels):
             kingdom = attrs.get("kingdom", "Unknown")
 
             if not np.isnan(mean_ab) and not np.isnan(occ_freq) and mean_ab > 0:
-                data.append({
-                    "Habitat": label,
-                    "Taxon": node,
-                    "Kingdom": kingdom,
-                    "Niche_Class": niche_class,
-                    "Occurrence_Frequency": occ_freq,
-                    "Mean_Relative_Abundance": mean_ab,
-                    "Log_Mean_Abundance": np.log10(mean_ab),
-                })
+                data.append(
+                    {
+                        "Habitat": label,
+                        "Taxon": node,
+                        "Kingdom": kingdom,
+                        "Niche_Class": niche_class,
+                        "Occurrence_Frequency": occ_freq,
+                        "Mean_Relative_Abundance": mean_ab,
+                        "Log_Mean_Abundance": np.log10(mean_ab),
+                    }
+                )
 
     df = pd.DataFrame(data)
     # DEBUG: Prüfe, ob Daten vorhanden sind
@@ -137,11 +153,14 @@ def extract_niche_data(graphs, labels):
         print("⚠️ WARNUNG: extract_niche_data gab ein leeres DataFrame zurück!")
         print(f"  Anzahl der Graphen: {len(graphs)}")
         print(f"  Anzahl der Labels: {len(labels)}")
-        print(f"  Anzahl der Nodes in allen Graphen: {sum(len(G.nodes) for G in graphs)}")
+        print(
+            f"  Anzahl der Nodes in allen Graphen: {sum(len(G.nodes) for G in graphs)}"
+        )
         print(f"  Anzahl der Nodes mit gültigen Daten: {len(data)}")
         print(f"  Spalten: {list(df.columns) if not df.empty else 'keine'}")
-    
+
     return df
+
 
 def plot_occurrence_vs_abundance_grid(
     graphs,
@@ -163,11 +182,8 @@ def plot_occurrence_vs_abundance_grid(
         "Specialist": "#d62728",
         "None": "#7f7f7f",
     }
-    
-    marker_map = {
-        "Fungi": "o",
-        "Bacteria": "^"
-    }
+
+    marker_map = {"Fungi": "o", "Bacteria": "^"}
 
     unique_kingdoms = df["Kingdom"].unique()
 
@@ -178,17 +194,19 @@ def plot_occurrence_vs_abundance_grid(
 
     for ax, label in zip(axes, labels):
         df_habitat = df[df["Habitat"] == label]
-        
+
         for kingdom in unique_kingdoms:
             for niche_class in unique_classes:
                 # ✅ Konvertiere niche_class zu String
-                niche_class_str = str(niche_class) if niche_class is not None else "None"
-                
+                niche_class_str = (
+                    str(niche_class) if niche_class is not None else "None"
+                )
+
                 subset = df_habitat[
-                    (df_habitat["Kingdom"] == kingdom) & 
-                    (df_habitat["Niche_Class"].astype(str) == niche_class_str)
+                    (df_habitat["Kingdom"] == kingdom)
+                    & (df_habitat["Niche_Class"].astype(str) == niche_class_str)
                 ]
-                
+
                 if not subset.empty:
                     ax.scatter(
                         subset["Log_Mean_Abundance"],
@@ -197,27 +215,35 @@ def plot_occurrence_vs_abundance_grid(
                         marker=marker_map[kingdom],
                         label=f"{kingdom} {niche_class_str}" if ax == axes[0] else "",
                         alpha=0.7,
-                        edgecolors='black',
+                        edgecolors="black",
                         linewidth=0.5,
-                        s=50
+                        s=50,
                     )
 
         ax.set_xlabel("Log10(Mean Relative Abundance)")
         ax.set_ylabel("Occurrence Frequency")  # ← Geändert von Niche Breadth
         ax.set_title(label)
-        ax.grid(True, linestyle='--', alpha=0.5)
+        ax.grid(True, linestyle="--", alpha=0.5)
 
     # Legenden erstellen
     handles, labels_legend = axes[0].get_legend_handles_labels()
-    
+
     legend_marker = []
     for kingdom in unique_kingdoms:
         mk = marker_map.get(kingdom, "o")
         legend_marker.append(
-            Line2D([0], [0], marker=mk, color="w", markerfacecolor="gray", 
-                    markersize=10, label=kingdom, markeredgecolor='black')
+            Line2D(
+                [0],
+                [0],
+                marker=mk,
+                color="w",
+                markerfacecolor="gray",
+                markersize=10,
+                label=kingdom,
+                markeredgecolor="black",
+            )
         )
-    
+
     legend_color = []
     for n_class in unique_classes:
         # None-Objekt zu String konvertieren für sicheren Vergleich
@@ -225,31 +251,53 @@ def plot_occurrence_vs_abundance_grid(
         col = color_map.get(n_class_str, "gray")
         label_text = "Unclassified" if n_class_str == "None" else n_class_str
         legend_color.append(
-            Line2D([0], [0], marker="o", color="w", markerfacecolor=col, 
-                    markersize=10, label=label_text)
+            Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=col,
+                markersize=10,
+                label=label_text,
+            )
         )
 
-    fig.legend(handles=legend_marker, loc="upper center", bbox_to_anchor=(0.5, 1.05), ncol=2, frameon=False, title="Kingdom")
-    fig.legend(handles=legend_color, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=3, frameon=False, title="Classification")
+    fig.legend(
+        handles=legend_marker,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.05),
+        ncol=2,
+        frameon=False,
+        title="Kingdom",
+    )
+    fig.legend(
+        handles=legend_color,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.12),
+        ncol=3,
+        frameon=False,
+        title="Classification",
+    )
 
     fig.tight_layout(rect=[0, 0, 1, 0.95])
-    fig.savefig(path, dpi=300, bbox_inches='tight')
+    fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close()
     return path
+
 
 def plot_niche_grid(
     graphs: list[nx.Graph],
     labels: list[str],
     path: str = "Fig6_niche_analysis.png",
     figsize: tuple[float, float] = (16, 10),
-    node_size: int = 25, # Etwas größer, damit die Ränder gut sichtbar sind
+    node_size: int = 25,  # Etwas größer, damit die Ränder gut sichtbar sind
     edge_width: float = 0.75,
 ):
     """
     Erstellt ein 2x2 Grid-Vergleichsplot für zwei Netzwerke.
     Zeile 1: Alle Knoten und Kanten.
     Zeile 2: Nur Generalisten, Spezialisten und deren Nachbarn.
-    
+
     Design:
     - Füllfarbe: Taxonomie (Pilz vs Bakterium)
     - Umrandung: Nische (Generalist=Blau/Dick, Specialist=Rot/Dick, Rest=Grau/Dünn)
@@ -258,10 +306,10 @@ def plot_niche_grid(
         raise ValueError("Exactly 2 graphs are required.")
 
     fig, axes = plt.subplots(2, 2, figsize=figsize)
-    
+
     edges_g1 = set(graphs[0].edges())
     edges_g2 = set(graphs[1].edges())
-    
+
     def get_filtered_graph(G_original, edges_subset, focus_mode=False):
         """Filtert den Graphen wie gehabt."""
         important_nodes = set()
@@ -270,7 +318,7 @@ def plot_niche_grid(
             niche_str = str(niche) if niche is not None else "None"
             if niche_str in ["Generalist", "Specialist"]:
                 important_nodes.add(n)
-        
+
         if focus_mode:
             neighbors = set()
             for node in important_nodes:
@@ -287,103 +335,204 @@ def plot_niche_grid(
         G_nodes_filtered = G_original.subgraph(nodes_to_keep).copy()
         edges_to_draw = [e for e in G_nodes_filtered.edges() if e in edges_subset]
         G_final = G_nodes_filtered.edge_subgraph(edges_to_draw).copy()
-        
+
         return G_final
 
     def draw_subplot(ax, G, edges_subset, title, focus_mode=False, use_fixed_pos=None):
         ax.set_title(title)
-        
+
         G_filtered = get_filtered_graph(G, edges_subset, focus_mode=focus_mode)
-        
+
         if G_filtered.number_of_nodes() == 0:
-            ax.text(0.5, 0.5, "No data", ha='center', va='center', transform=ax.transAxes)
+            ax.text(
+                0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes
+            )
             ax.set_axis_off()
             return
 
-        current_pos = use_fixed_pos if use_fixed_pos is not None else nx.spring_layout(G_filtered, seed=42, k=0.3)
-        
+        current_pos = (
+            use_fixed_pos
+            if use_fixed_pos is not None
+            else nx.spring_layout(G_filtered, seed=SEED, k=0.3)
+        )
+
         if use_fixed_pos is not None:
             current_pos = {k: v for k, v in use_fixed_pos.items() if k in G_filtered}
 
         # Kanten zeichnen
-        for edge_type in sorted({edge_kingdom_type(G_filtered, u, v) for u, v in G_filtered.edges()}):
-            edges_of_type = [e for e in G_filtered.edges() if edge_kingdom_type(G_filtered, e[0], e[1]) == edge_type]
+        for edge_type in sorted(
+            {edge_kingdom_type(G_filtered, u, v) for u, v in G_filtered.edges()}
+        ):
+            edges_of_type = [
+                e
+                for e in G_filtered.edges()
+                if edge_kingdom_type(G_filtered, e[0], e[1]) == edge_type
+            ]
             nx.draw_networkx_edges(
-                G_filtered, current_pos, edgelist=edges_of_type,
+                G_filtered,
+                current_pos,
+                edgelist=edges_of_type,
                 edge_color=_edge_color(edge_type),
-                width=edge_width, alpha=0.3, ax=ax
+                width=edge_width,
+                alpha=0.3,
+                ax=ax,
             )
 
         # Knoten vorbereiten
         # Wir listen alle Knoten auf und sammeln ihre Eigenschaften
         node_list = list(G_filtered.nodes())
-        face_colors = []   # Taxonomie (Pilz/Bakterie)
-        edge_colors = []   # Nische (Gen/Spec)
-        linewidths = []    # Dicke des Randes
-        
+        face_colors = []  # Taxonomie (Pilz/Bakterie)
+        edge_colors = []  # Nische (Gen/Spec)
+        linewidths = []  # Dicke des Randes
+
         for n in node_list:
             # 1. Füllfarbe (Taxonomie)
             face_colors.append(_node_color(G_filtered, n))
-            
+
             # 2. Nische für Rand
             niche = G_filtered.nodes[n].get("generalist_or_specialist", "None")
             niche_str = str(niche) if niche is not None else "None"
-            
+
             if niche_str == "Generalist":
                 edge_colors.append("blue")
-                linewidths.append(2.0) # Dick
+                linewidths.append(2.0)  # Dick
             elif niche_str == "Specialist":
                 edge_colors.append("red")
-                linewidths.append(2.0) # Dick
+                linewidths.append(2.0)  # Dick
             else:
-                edge_colors.append("#454545") # Grau
-                linewidths.append(0.5) # Dünn
+                edge_colors.append("#454545")  # Grau
+                linewidths.append(0.5)  # Dünn
 
         # Einmaliges Zeichnen aller Knoten mit Listen von Eigenschaften
         nx.draw_networkx_nodes(
-            G_filtered, current_pos, nodelist=node_list,
+            G_filtered,
+            current_pos,
+            nodelist=node_list,
             node_color=face_colors,
             edgecolors=edge_colors,
             linewidths=linewidths,
-            node_size=node_size, 
-            ax=ax
+            node_size=node_size,
+            ax=ax,
         )
-        
-        ax.set_title(f"{title}\n({G_filtered.number_of_nodes()} Nodes, {G_filtered.number_of_edges()} Edges)")
+
+        ax.set_title(
+            f"{title}\n({G_filtered.number_of_nodes()} Nodes, {G_filtered.number_of_edges()} Edges)"
+        )
         ax.set_axis_off()
 
     # --- Zeile 1: Alle Kanten ---
-    draw_subplot(axes[0, 0], graphs[0], edges_g1, f"{labels[0]} - All Nodes & Edges", focus_mode=False)
-    draw_subplot(axes[0, 1], graphs[1], edges_g2, f"{labels[1]} - All Nodes & Edges", focus_mode=False)
+    draw_subplot(
+        axes[0, 0],
+        graphs[0],
+        edges_g1,
+        f"{labels[0]} - All Nodes & Edges",
+        focus_mode=False,
+    )
+    draw_subplot(
+        axes[0, 1],
+        graphs[1],
+        edges_g2,
+        f"{labels[1]} - All Nodes & Edges",
+        focus_mode=False,
+    )
 
     # --- Zeile 2: Nische Focus ---
-    draw_subplot(axes[1, 0], graphs[0], edges_g1, f"{labels[0]} - Niche Focus (Gen & Spec)", focus_mode=True)
-    draw_subplot(axes[1, 1], graphs[1], edges_g2, f"{labels[1]} - Niche Focus (Gen & Spec)", focus_mode=True)
+    draw_subplot(
+        axes[1, 0],
+        graphs[0],
+        edges_g1,
+        f"{labels[0]} - Niche Focus (Gen & Spec)",
+        focus_mode=True,
+    )
+    draw_subplot(
+        axes[1, 1],
+        graphs[1],
+        edges_g2,
+        f"{labels[1]} - Niche Focus (Gen & Spec)",
+        focus_mode=True,
+    )
 
     # Legende anpassen
     legend_handles = [
         # Taxonomie (Füllfarbe)
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#2E8B57", markersize=10, label="Fungi", markeredgecolor="#454545", markeredgewidth=0.5),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#81BADB", markersize=10, label="Bacteria", markeredgecolor="#454545", markeredgewidth=0.5),
-        plt.Line2D([], [], color="none", label=""), 
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#2E8B57",
+            markersize=10,
+            label="Fungi",
+            markeredgecolor="#454545",
+            markeredgewidth=0.5,
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#81BADB",
+            markersize=10,
+            label="Bacteria",
+            markeredgecolor="#454545",
+            markeredgewidth=0.5,
+        ),
+        plt.Line2D([], [], color="none", label=""),
         # Nische (Umrandung) - Dummy-Kreise zur Demonstration der Ränder
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Generalist", markeredgecolor="blue", markeredgewidth=2),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Specialist", markeredgecolor="red", markeredgewidth=2),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Unclassified", markeredgecolor="#454545", markeredgewidth=0.5),
-        plt.Line2D([], [], color="none", label=""), 
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#CCCCCC",
+            markersize=10,
+            label="Generalist",
+            markeredgecolor="blue",
+            markeredgewidth=2,
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#CCCCCC",
+            markersize=10,
+            label="Specialist",
+            markeredgecolor="red",
+            markeredgewidth=2,
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#CCCCCC",
+            markersize=10,
+            label="Unclassified",
+            markeredgecolor="#454545",
+            markeredgewidth=0.5,
+        ),
+        plt.Line2D([], [], color="none", label=""),
         # Kanten
-        plt.Line2D([0], [0], color="#2E8B57", linewidth=2, label="Fungi-Fungi", alpha=0.3),
-        plt.Line2D([0], [0], color="#81BADB", linewidth=2, label="Bacteria-Bacteria", alpha=0.3),
-        plt.Line2D([0], [0], color="#882255", linewidth=2, label="Fungi-Bacteria", alpha=0.3),
+        plt.Line2D(
+            [0], [0], color="#2E8B57", linewidth=2, label="Fungi-Fungi", alpha=0.3
+        ),
+        plt.Line2D(
+            [0], [0], color="#81BADB", linewidth=2, label="Bacteria-Bacteria", alpha=0.3
+        ),
+        plt.Line2D(
+            [0], [0], color="#882255", linewidth=2, label="Fungi-Bacteria", alpha=0.3
+        ),
     ]
     fig.legend(handles=legend_handles, loc="upper center", ncol=5, frameon=False)
 
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    
+
     print(f"Niche-Grid saved to {path}")
     return path
+
 
 def plot_niche_consistency(
     graphs: list[nx.Graph],
@@ -394,17 +543,17 @@ def plot_niche_consistency(
     edge_width: float = 1.0,
 ):
     """
-    Analysiert die gemeinsamen Kanten (Common Edges) und prüft, 
+    Analysiert die gemeinsamen Kanten (Common Edges) und prüft,
     ob die Nischen-Zuweisung (Generalist/Spezialist) konsistent ist.
     """
     if len(graphs) != 2:
         raise ValueError("Exactly 2 graphs are required.")
 
     G1, G2 = graphs[0], graphs[1]
-    
+
     # 1. Gemeinsame Kanten finden (gleiches Paar, gleiches Vorzeichen)
     common_edges = shared_edges(G1, G2)
-    
+
     if not common_edges:
         print("Keine gemeinsamen Kanten gefunden.")
         return
@@ -412,17 +561,17 @@ def plot_niche_consistency(
     # 2. Subgraph der gemeinsamen Struktur erstellen
     # Wir nutzen G1 als Basis für die Topologie
     G_common = G1.edge_subgraph(common_edges).copy()
-    
+
     # Layout berechnen
-    pos = nx.spring_layout(G_common, seed=42, k=0.3)
+    pos = nx.spring_layout(G_common, seed=SEED, k=0.3)
 
     fig, ax = plt.subplots(figsize=figsize)
 
     # 3. Knoten analysieren: Konsistenz der Nische prüfen
     node_colors = []
-    edge_colors_nodes = [] # Für die Umrandung
+    edge_colors_nodes = []  # Für die Umrandung
     linewidths_nodes = []
-    
+
     # Kategorien für die Legende
     status_counts = {status: 0 for status in NICHE_STATUS_STYLE}
 
@@ -442,33 +591,55 @@ def plot_niche_consistency(
 
     # Knoten zeichnen
     nx.draw_networkx_nodes(
-        G_common, pos, 
+        G_common,
+        pos,
         node_color=node_colors,
         edgecolors=edge_colors_nodes,
         linewidths=linewidths_nodes,
-        node_size=node_size, 
-        ax=ax
+        node_size=node_size,
+        ax=ax,
     )
-    
-    ax.set_title(f"Niche Consistency on Common Edges\n"
-                 f"({G_common.number_of_nodes()} Nodes, {G_common.number_of_edges()} Edges)")
-    ax.axis('off')
+
+    ax.set_title(
+        f"Niche Consistency on Common Edges\n"
+        f"({G_common.number_of_nodes()} Nodes, {G_common.number_of_edges()} Edges)"
+    )
+    ax.axis("off")
 
     # Legende
     legend_handles = [
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#2E8B57", markersize=8, label="Fungi", markeredgecolor="gray"),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#81BADB", markersize=8, label="Bacteria", markeredgecolor="gray"),
-        plt.Line2D([], [], color="none", label=""), 
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#2E8B57",
+            markersize=8,
+            label="Fungi",
+            markeredgecolor="gray",
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#81BADB",
+            markersize=8,
+            label="Bacteria",
+            markeredgecolor="gray",
+        ),
+        plt.Line2D([], [], color="none", label=""),
         *_niche_legend_handles(status_counts),
     ]
-    
+
     fig.legend(handles=legend_handles, loc="upper center", ncol=3, frameon=False)
     plt.tight_layout(rect=[0, 0, 1, 0.92])
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    
+
     print(f"Niche Consistency Plot saved to {path}")
     return path
+
 
 def plot_niche_stability_and_degree_change(
     graphs: list[nx.Graph],
@@ -486,12 +657,12 @@ def plot_niche_stability_and_degree_change(
         raise ValueError("Exactly 2 graphs are required.")
 
     G1, G2 = graphs[0], graphs[1]
-    
+
     # 1. Gemeinsame Knoten finden (Schnittmenge)
     nodes_g1 = set(G1.nodes())
     nodes_g2 = set(G2.nodes())
     common_nodes = nodes_g1.intersection(nodes_g2)
-    
+
     if not common_nodes:
         print("Keine gemeinsamen Knoten gefunden.")
         return
@@ -499,9 +670,9 @@ def plot_niche_stability_and_degree_change(
     # Wir erstellen einen neuen Graphen nur für die Visualisierung der Topologie
     # Wir nutzen die Topologie von G1 als Basis
     G_vis = G1.subgraph(common_nodes).copy()
-    
+
     # Layout berechnen
-    pos = nx.spring_layout(G_vis, seed=42, k=0.3)
+    pos = nx.spring_layout(G_vis, seed=SEED, k=0.3)
 
     fig, ax = plt.subplots(figsize=figsize)
 
@@ -511,7 +682,7 @@ def plot_niche_stability_and_degree_change(
     edge_colors = []
     linewidths = []
     node_sizes = []
-    
+
     # Statistiken
     stats = {status: 0 for status in NICHE_STATUS_STYLE}
     stats.update({"High_Change": 0, "Low_Change": 0})
@@ -524,17 +695,17 @@ def plot_niche_stability_and_degree_change(
         deg1 = G1.degree(n)
         deg2 = G2.degree(n)
         degree_diff = abs(deg1 - deg2)
-        
+
         # Füllfarbe (Taxonomie)
         face_color = _node_color(G_vis, n)
-        
+
         # Umrandung (Nische)
         edge_color, lw = NICHE_STATUS_STYLE[status]
         stats[status] += 1
-            
+
         # Knotengröße basierend auf Degree-Änderung
         size = base_node_size + (degree_diff * 30)
-        
+
         if degree_diff > 2:
             stats["High_Change"] += 1
         else:
@@ -552,41 +723,83 @@ def plot_niche_stability_and_degree_change(
 
     # Knoten zeichnen
     nx.draw_networkx_nodes(
-        G_vis, pos, 
-        node_color=face_colors,      # Korrigiert
-        edgecolors=edge_colors,      # Korrigiert
-        linewidths=linewidths,       # Korrigiert
-        node_size=node_sizes, 
-        ax=ax
+        G_vis,
+        pos,
+        node_color=face_colors,  # Korrigiert
+        edgecolors=edge_colors,  # Korrigiert
+        linewidths=linewidths,  # Korrigiert
+        node_size=node_sizes,
+        ax=ax,
     )
-    
-    ax.set_title(f"Niche Stability & Network Change (Common Nodes)\n"
-                 f"Node Size = Degree Difference | {labels[0]} vs {labels[1]}")
-    ax.axis('off')
+
+    ax.set_title(
+        f"Niche Stability & Network Change (Common Nodes)\n"
+        f"Node Size = Degree Difference | {labels[0]} vs {labels[1]}"
+    )
+    ax.axis("off")
 
     # Legende
     legend_handles = [
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#2E8B57", markersize=8, label="Fungi", markeredgecolor="gray"),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="#81BADB", markersize=8, label="Bacteria", markeredgecolor="gray"),
-        plt.Line2D([], [], color="none", label=""), 
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#2E8B57",
+            markersize=8,
+            label="Fungi",
+            markeredgecolor="gray",
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#81BADB",
+            markersize=8,
+            label="Bacteria",
+            markeredgecolor="gray",
+        ),
+        plt.Line2D([], [], color="none", label=""),
         *_niche_legend_handles(stats),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="gray", markersize=5, label=f"Stable Degree (n={stats['Low_Change']})", markeredgecolor="black", markeredgewidth=1),
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor="gray", markersize=15, label=f"High Degree Change (n={stats['High_Change']})", markeredgecolor="black", markeredgewidth=1),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="gray",
+            markersize=5,
+            label=f"Stable Degree (n={stats['Low_Change']})",
+            markeredgecolor="black",
+            markeredgewidth=1,
+        ),
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="gray",
+            markersize=15,
+            label=f"High Degree Change (n={stats['High_Change']})",
+            markeredgecolor="black",
+            markeredgewidth=1,
+        ),
     ]
-    
+
     fig.legend(handles=legend_handles, loc="upper center", ncol=4, frameon=False)
     plt.tight_layout(rect=[0, 0, 1, 0.92])
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    
+
     print(f"Niche Stability Plot saved to {path}")
     return path
+
 
 def plot_degree_shift_scatter_labeled_split(
     graphs: list[nx.Graph],
     labels: list[str],
     path: str = "Fig8_degree_shift_split.png",
-    figsize: tuple[float, float] = (20, 10), # Breiter für 2 Plots
+    figsize: tuple[float, float] = (20, 10),  # Breiter für 2 Plots
 ):
     """
     Erstellt zwei Scatterplots (Grid): Einer für Bakterien, einer für Pilze.
@@ -596,10 +809,10 @@ def plot_degree_shift_scatter_labeled_split(
         raise ValueError("Exactly 2 graphs are required.")
 
     G1, G2 = graphs[0], graphs[1]
-    
+
     # Gemeinsame Knoten finden
     common_nodes = set(G1.nodes()).intersection(set(G2.nodes()))
-    
+
     if not common_nodes:
         print("Keine gemeinsamen Knoten gefunden.")
         return
@@ -609,22 +822,22 @@ def plot_degree_shift_scatter_labeled_split(
     for n in sorted(common_nodes):
         # Nische in beiden Habitaten (see `niche_status`)
         niche_str = niche_status(G1, G2, n)
-        
+
         # Nur Taxa behalten, die in beiden Habitaten klassifiziert sind
         if niche_str == "Other":
             continue
-            
+
         # Degree
         deg1 = G1.degree(n)
         deg2 = G2.degree(n)
-        
+
         # Taxonomie bestimmen
         tax_color = _node_color(G1, n)
         kingdom = "Fungi" if tax_color == "#2E8B57" else "Bacteria"
-        
+
         # Farbe für Plot
         color = NICHE_STATUS_STYLE[niche_str][0]
-        
+
         # Taxon Name bereinigen
         node_name_str = str(n)
         if ":" in node_name_str:
@@ -632,14 +845,16 @@ def plot_degree_shift_scatter_labeled_split(
         else:
             display_name = node_name_str
 
-        data.append({
-            "x": deg1,
-            "y": deg2,
-            "color": color,
-            "kingdom": kingdom,
-            "niche": niche_str,
-            "taxon": display_name
-        })
+        data.append(
+            {
+                "x": deg1,
+                "y": deg2,
+                "color": color,
+                "kingdom": kingdom,
+                "niche": niche_str,
+                "taxon": display_name,
+            }
+        )
 
     if not data:
         print("Keine Generalisten oder Spezialisten in beiden Graphen gefunden.")
@@ -647,103 +862,128 @@ def plot_degree_shift_scatter_labeled_split(
 
     # Grid erstellen (1 Zeile, 2 Spalten)
     fig, axes = plt.subplots(1, 2, figsize=figsize)
-    
+
     # Iterieren über die beiden Achsen (Bakterien, Pilze)
     kingdoms = ["Bacteria", "Fungi"]
-    
+
     for i, kingdom in enumerate(kingdoms):
         ax = axes[i]
-        
+
         # Daten für dieses Kingdom filtern
         kingdom_data = [d for d in data if d["kingdom"] == kingdom]
-        
+
         if not kingdom_data:
-            ax.text(0.5, 0.5, f"No {kingdom} data", ha='center', va='center')
+            ax.text(0.5, 0.5, f"No {kingdom} data", ha="center", va="center")
             ax.set_title(f"{kingdom}")
             continue
 
         # Diagonale Linie zeichnen
-        max_deg = max([max(d['x'], d['y']) for d in kingdom_data])
-        ax.plot([0, max_deg + 1], [0, max_deg + 1], 'k--', alpha=0.3, label="No Change")
+        max_deg = max([max(d["x"], d["y"]) for d in kingdom_data])
+        ax.plot([0, max_deg + 1], [0, max_deg + 1], "k--", alpha=0.3, label="No Change")
 
         texts = []
         # Punkte plotten
         for d in kingdom_data:
             # Marker ist jetzt immer 'o', da wir durch Plot getrennt haben
             # Man könnte trotzdem Dreiecke für Pilze nutzen, aber Kreise sind oft sauberer zum Lesen
-            marker = 'o' 
-            
-            ax.scatter(d["x"], d["y"], 
-                       c=d["color"], 
-                       marker=marker, 
-                       s=100, 
-                       edgecolors='black', linewidth=0.8, zorder=2)
-            
+            marker = "o"
+
+            ax.scatter(
+                d["x"],
+                d["y"],
+                c=d["color"],
+                marker=marker,
+                s=100,
+                edgecolors="black",
+                linewidth=0.8,
+                zorder=2,
+            )
 
             # Label hinzufügen
             # Label nur hinzufügen, wenn KEIN "_gen" im Namen
             if "_gen" not in d["taxon"]:
                 # Text erstellen (aber noch nicht platzieren lassen, das macht adjust_text)
-                txt = ax.text(d["x"], d["y"], d["taxon"], 
-                              fontsize=9, 
-                              # bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="none", alpha=0.8) # Optional: Box aus, wenn es zu voll wird
-                             )
+                txt = ax.text(
+                    d["x"],
+                    d["y"],
+                    d["taxon"],
+                    fontsize=9,
+                    # bbox={"boxstyle": "round", "pad": 0.3, "fc": "white", "ec": none, "alpha": 0.8} # Optional: Box aus, wenn es zu voll wird
+                )
                 texts.append(txt)
 
         # --- NEU: adjustText aufrufen ---
         # force_text verschiebt Texte aggressiver, lim zieht den Bereich ein, in dem sie sich bewegen dürfen
         if texts:
             if kingdom == "Bacteria":
-                 # FALL 1: Bakterien -> Manuelles Labeling MIT Pfeilen
+                # FALL 1: Bakterien -> Manuelles Labeling MIT Pfeilen
                 for k, txt in enumerate(texts):
                     x, y = txt.get_position()
-                    
+
                     # Position berechnen (abwechselnd oben/unten)
                     offset_y = 4 if k % 2 == 0 else -8
                     label_x = x
                     label_y = y + offset_y
-                    
+
                     # Altes Text-Objekt entfernen (wir ersetzen es durch Annotate)
                     txt.remove()
-                    
+
                     # Neues Annotate-Objekt erstellen (Text + Pfeil)
-                    ax.annotate(txt.get_text(), 
-                                xy=(x, y),             # Pfeilspitze (am Punkt)
-                                xytext=(label_x, label_y), # Text-Position
-                                arrowprops=dict(arrowstyle='-', color='gray', lw=0.5),
-                                fontsize=9,
-                                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="none", alpha=0.8))
-                    
+                    ax.annotate(
+                        txt.get_text(),
+                        xy=(x, y),  # Pfeilspitze (am Punkt)
+                        xytext=(label_x, label_y),  # Text-Position
+                        arrowprops={"arrowstyle": "-", "color": "gray", "lw": 0.5},
+                        fontsize=9,
+                        bbox={
+                            "boxstyle": "round,pad=0.3",
+                            "fc": "white",
+                            "ec": "none",
+                            "alpha": 0.8,
+                        },
+                    )
+
             else:
                 # FALL 2: Pilze -> adjustText nutzen (wie gehabt)
-                adjust_text(texts, 
-                            arrowprops=dict(arrowstyle='-', color='gray', lw=0.5),
-                            autoalign='y',
-                            only_move={'points':'y', 'text':'y'},
-                            force_text=(0.2, 0.5),
-                            lim=200)
-                
+                adjust_text(
+                    texts,
+                    arrowprops={"arrowstyle": "-", "color": "gray", "lw": 0.5},
+                    autoalign="y",
+                    only_move={"points": "y", "text": "y"},
+                    force_text=(0.2, 0.5),
+                    lim=200,
+                )
+
         # Achsen und Titel
         ax.set_xlabel(f"Degree in {labels[0]}")
-        if i == 0: # Nur linker Plot Y-Achsen-Beschriftung
+        if i == 0:  # Nur linker Plot Y-Achsen-Beschriftung
             ax.set_ylabel(f"Degree in {labels[1]}")
         ax.set_title(f"{kingdom}")
-        ax.grid(True, linestyle=':', alpha=0.6)
+        ax.grid(True, linestyle=":", alpha=0.6)
 
     # Gemeinsame Legende erstellen (außerhalb der Plots)
     legend_elements = [
-        Line2D([0], [0], marker='o', color='w', label=status, markerfacecolor=color, markersize=10, markeredgecolor='black')
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            label=status,
+            markerfacecolor=color,
+            markersize=10,
+            markeredgecolor="black",
+        )
         for status, (color, _) in NICHE_STATUS_STYLE.items()
         if status != "Other"
     ] + [
-        Line2D([0], [0], color='k', linestyle='--', label='No Change (x=y)'),
+        Line2D([0], [0], color="k", linestyle="--", label="No Change (x=y)"),
     ]
-    
+
     fig.legend(handles=legend_elements, loc="upper center", ncol=4, frameon=False)
-    
-    plt.tight_layout(rect=[0, 0, 1, 0.92]) # Platz für Legende oben
+
+    plt.tight_layout(rect=[0, 0, 1, 0.92])  # Platz für Legende oben
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    
+
     print(f"Split Degree Shift Scatterplot saved to {path}")
     return path

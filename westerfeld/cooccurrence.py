@@ -1,43 +1,43 @@
 import pandas as pd
 
 from _preparation import (
-    CROPS,
-    HABITATS,
-    KINGDOMS,
-    TAXONOMY,
-    YEARS,
     common_preparation,
     filter_prevalence,
     mclr,
     rarefied_taxa_table,
     relative_abundances,
 )
-from ncm import fit_ncm
-
+from _settings import (
+    CROPS,
+    HABITATS,
+    KINGDOMS,
+    TAXONOMY,
+    YEARS,
+)
 from graph.comparison import (
     compare_graph_metrics,
     compare_graphs_pairwise,
+    export_common_edges_to_excel,
     graph_edge_type_summary,
     graph_metrics,
     graph_node_type_summary,
-    plot_diff_grid,
-    export_common_edges_to_excel,
     plot_common_only_detailed,
+    plot_diff_grid,
 )
 from graph.creation import (
-    CorrelationGraph, 
+    CorrelationGraph,
 )
-
 from graph.niche import (
     ncm_niche_classification,
-    plot_occurrence_vs_abundance_grid,
-    plot_niche_grid,
-    plot_niche_consistency,
-    plot_niche_stability_and_degree_change,
     plot_degree_shift_scatter_labeled_split,
+    plot_niche_consistency,
+    plot_niche_grid,
+    plot_niche_stability_and_degree_change,
+    plot_occurrence_vs_abundance_grid,
 )
+from ncm import fit_ncm
 
- 
+
 def _scale_block(df, mode):
     """
     Per-kingdom block scaling for the multi-kingdom merge.
@@ -60,17 +60,18 @@ def _scale_block(df, mode):
         return df / scale
     raise ValueError(f"Unknown mode value: {mode}")
 
+
 def _sanitize_sheet_name(name):
-    invalid = '[]:*?/\\'
-    sanitized = ''.join('_' if ch in invalid else ch for ch in str(name))
+    invalid = "[]:*?/\\"
+    sanitized = "".join("_" if ch in invalid else ch for ch in str(name))
     return sanitized[:31]
+
 
 def _build_taxon_lookup(df_long, taxonomy, kingdom, habitat):
     taxon_names = (
         df_long[[taxonomy]]
         .drop_duplicates()
-        .sort_values(by=taxonomy)
-        [taxonomy]
+        .sort_values(by=taxonomy)[taxonomy]
         .astype(str)
     )
     lookup_index = [f"{kingdom}:{taxon}" for taxon in taxon_names]
@@ -83,8 +84,11 @@ def _build_taxon_lookup(df_long, taxonomy, kingdom, habitat):
         index=lookup_index,
     )
 
+
 def export_cooccurrence_results(path, graphs, labels):
-    graph_metrics_df = pd.DataFrame([graph_metrics(graph) for graph in graphs], index=labels)
+    graph_metrics_df = pd.DataFrame(
+        [graph_metrics(graph) for graph in graphs], index=labels
+    )
 
     pairwise_metrics = {
         metric: compare_graphs_pairwise(graphs, labels, metric)
@@ -114,7 +118,9 @@ def export_cooccurrence_results(path, graphs, labels):
     }
 
     with pd.ExcelWriter(path) as writer:
-        graph_metrics_df.to_excel(writer, sheet_name=_sanitize_sheet_name("Graph Metrics"))
+        graph_metrics_df.to_excel(
+            writer, sheet_name=_sanitize_sheet_name("Graph Metrics")
+        )
 
         for graph, label in zip(graphs, labels):
             graph_edge_type_summary(graph).to_excel(
@@ -126,7 +132,9 @@ def export_cooccurrence_results(path, graphs, labels):
                 sheet_name=_sanitize_sheet_name(f"{label} Node Summary"),
             )
 
-            node_attrs = pd.DataFrame.from_dict(dict(graph.nodes(data=True)), orient="index")
+            node_attrs = pd.DataFrame.from_dict(
+                dict(graph.nodes(data=True)), orient="index"
+            )
             if "generalist_or_specialist" in node_attrs.columns:
                 node_attrs.to_excel(
                     writer,
@@ -152,6 +160,7 @@ def export_cooccurrence_results(path, graphs, labels):
 
         for name, df in node_iou_sheets.items():
             df.to_excel(writer, sheet_name=_sanitize_sheet_name(name))
+
 
 def cooccurrence(
     kingdoms,
@@ -204,7 +213,9 @@ def cooccurrence(
 
         kingdom_frames.append(df_rel)
         if annotate_niche:
-            lookup_frames.append(_build_taxon_lookup(df_long, taxonomy, kingdom, habitats))
+            lookup_frames.append(
+                _build_taxon_lookup(df_long, taxonomy, kingdom, habitats)
+            )
 
     df_combined = pd.concat(kingdom_frames, axis=1, join="inner")
     df_lookup = pd.concat(lookup_frames, axis=0) if annotate_niche else None
@@ -215,6 +226,7 @@ def cooccurrence(
         df_lookup=df_lookup,
         niche=niche,
     )
+
 
 def main():
     print("-----------------")
@@ -237,7 +249,9 @@ def main():
             annotate_niche=True,
         )
         print(graph)
-        print(f"Expected chance edges: {graph.graph.get('chance_edges', float('nan')):.1f}")
+        print(
+            f"Expected chance edges: {graph.graph.get('chance_edges', float('nan')):.1f}"
+        )
         graphs.append(graph)
 
     labels = HABITATS
@@ -261,9 +275,15 @@ def main():
     print("\nPairwise edges_iou for Fungi-Fungi edges")
     print(compare_graphs_pairwise(graphs, labels, "edges_iou", pair_type="Fungi-Fungi"))
     print("\nPairwise edges_iou for Bacteria-Bacteria edges")
-    print(compare_graphs_pairwise(graphs, labels, "edges_iou", pair_type="Bacteria-Bacteria"))
+    print(
+        compare_graphs_pairwise(
+            graphs, labels, "edges_iou", pair_type="Bacteria-Bacteria"
+        )
+    )
     print("\nPairwise edges_iou for Fungi-Bacteria edges")
-    print(compare_graphs_pairwise(graphs, labels, "edges_iou", pair_type="Fungi-Bacteria"))
+    print(
+        compare_graphs_pairwise(graphs, labels, "edges_iou", pair_type="Fungi-Bacteria")
+    )
 
     print("\nPairwise nodes_iou for Fungi nodes")
     print(compare_graphs_pairwise(graphs, labels, "nodes_iou", pair_type="Fungi"))
@@ -271,11 +291,12 @@ def main():
     print(compare_graphs_pairwise(graphs, labels, "nodes_iou", pair_type="Bacteria"))
 
     for graph, label in zip(graphs, labels):
-        node_attrs = pd.DataFrame.from_dict(dict(graph.nodes(data=True)), orient="index")
+        node_attrs = pd.DataFrame.from_dict(
+            dict(graph.nodes(data=True)), orient="index"
+        )
         if "generalist_or_specialist" in node_attrs.columns:
             print(f"\nNiche classification counts for {label}")
             print(node_attrs["generalist_or_specialist"].value_counts())
-  
 
     # Plots network
     plot_diff_grid(graphs, labels)
@@ -288,10 +309,10 @@ def main():
     plot_niche_stability_and_degree_change(graphs, labels)
     plot_degree_shift_scatter_labeled_split(graphs, labels)
 
+    # Excel exports
+    export_common_edges_to_excel("common_edges.xlsx", graphs, labels)
+    export_cooccurrence_results("cooccurrence.xlsx", graphs, labels)
 
-    # Excel exports 
-    export_common_edges_to_excel("common_edges_list.xlsx", graphs, labels)
-    export_cooccurrence_results("cooccurrence_results.xlsx", graphs, labels) 
 
 if __name__ == "__main__":
     main()
