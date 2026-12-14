@@ -394,12 +394,27 @@ def plot_common_only_detailed(
             ax=ax
         )
 
+        node_list = list(G_sub.nodes)
+        edge_colors = []
+        linewidths = []
+        for node in node_list:
+            niche = G_sub.nodes[node].get("generalist_or_specialist", "None")
+            if niche == "Generalist":
+                edge_colors.append("blue")
+                linewidths.append(2.0)
+            elif niche == "Specialist":
+                edge_colors.append("red")
+                linewidths.append(2.0)
+            else:
+                edge_colors.append("#454545")
+                linewidths.append(0.5)
+
         nx.draw_networkx_nodes(
-            G_sub, pos,
-            node_color=[_node_color(G_sub, n) for n in G_sub.nodes],
+            G_sub, pos, nodelist=node_list,
+            node_color=[_node_color(G_sub, n) for n in node_list],
             node_size=node_size,
-            edgecolors="#454545",  
-            linewidths=0.5, 
+            edgecolors=edge_colors,
+            linewidths=linewidths,
             ax=ax
         )
 
@@ -436,8 +451,21 @@ def plot_common_only_detailed(
         ax.axis('off')
 
     fig.suptitle(f"Common Edges: {labels[0]} & {labels[1]}", fontsize=16)
-    
-    plt.tight_layout()
+
+    niche_legend = [
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC",
+               markersize=10, label="Generalist", markeredgecolor="blue",
+               markeredgewidth=2),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC",
+               markersize=10, label="Specialist", markeredgecolor="red",
+               markeredgewidth=2),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC",
+               markersize=10, label="Unclassified", markeredgecolor="#454545",
+               markeredgewidth=0.5),
+    ]
+    fig.legend(handles=niche_legend, loc="lower center", ncol=3, frameon=False,
+               title="Niche classification (node outline)")
+    plt.tight_layout(rect=[0, 0.08, 1, 0.95])
     plt.savefig(path, dpi=300, bbox_inches='tight')
     plt.close()
     

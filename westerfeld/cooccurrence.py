@@ -32,9 +32,6 @@ from graph.niche import (
     ncm_niche_classification,
     plot_occurrence_vs_abundance_grid,
     plot_niche_grid,
-    plot_niche_consistency,
-    plot_niche_stability_and_degree_change,
-    plot_degree_shift_scatter_labeled_split,
 )
 
  
@@ -284,9 +281,6 @@ def main():
     # Plots niche
     plot_occurrence_vs_abundance_grid(graphs, labels)
     plot_niche_grid(graphs, labels)
-    plot_niche_consistency(graphs, labels)
-    plot_niche_stability_and_degree_change(graphs, labels)
-    plot_degree_shift_scatter_labeled_split(graphs, labels)
 
 
     # Excel exports 
