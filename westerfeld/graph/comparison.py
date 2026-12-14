@@ -300,12 +300,27 @@ def plot_diff_grid(
                     width=edge_width, alpha=0.3, ax=ax
                 )
 
+        node_list = list(G_sub.nodes)
+        edge_colors = []
+        linewidths = []
+        for node in node_list:
+            niche = G_sub.nodes[node].get("generalist_or_specialist", "None")
+            if niche == "Generalist":
+                edge_colors.append("blue")
+                linewidths.append(1.0)
+            elif niche == "Specialist":
+                edge_colors.append("red")
+                linewidths.append(1.0)
+            else:
+                edge_colors.append("#454545")
+                linewidths.append(0.5)
+
         nx.draw_networkx_nodes(
-            G_sub, current_pos, nodelist=list(G_sub.nodes),
-            node_color=[_node_color(G_sub, n) for n in G_sub.nodes],
-            node_size=node_size, 
-            edgecolors="#454545",  
-            linewidths=0.5,   
+            G_sub, current_pos, nodelist=node_list,
+            node_color=[_node_color(G_sub, n) for n in node_list],
+            node_size=node_size,
+            edgecolors=edge_colors,
+            linewidths=linewidths,
             ax=ax
         )
         
@@ -330,8 +345,11 @@ def plot_diff_grid(
         Line2D([0], [0], color="#2E8B57", linewidth=2, label="Fungi-Fungi", alpha=0.3),
         Line2D([0], [0], color="#81BADB", linewidth=2, label="Bacteria-Bacteria", alpha=0.3),
         Line2D([0], [0], color="#882255", linewidth=2, label="Fungi-Bacteria", alpha=0.3),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Generalist (outline)", markeredgecolor="blue", markeredgewidth=1.0),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Specialist (outline)", markeredgecolor="red", markeredgewidth=1.0),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#CCCCCC", markersize=10, label="Unclassified (outline)", markeredgecolor="#454545", markeredgewidth=0.5),
     ]
-    fig.legend(handles=legend_handles, loc="upper center", ncol=3, frameon=False)
+    fig.legend(handles=legend_handles, loc="upper center", ncol=4, frameon=False)
 
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(path, dpi=300, bbox_inches="tight")
