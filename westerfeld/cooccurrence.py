@@ -31,7 +31,6 @@ from graph.creation import (
 from graph.niche import (
     ncm_niche_classification,
     plot_occurrence_vs_abundance_grid,
-    plot_niche_grid,
 )
 
  
@@ -280,8 +279,6 @@ def main():
 
     # Plots niche
     plot_occurrence_vs_abundance_grid(graphs, labels)
-    plot_niche_grid(graphs, labels)
-
 
     # Excel exports 
     export_common_edges_to_excel("common_edges_list.xlsx", graphs, labels)
