@@ -8,6 +8,7 @@ from lmfit import Model, Parameters
 
 from _preparation import (
     common_preparation,
+    habitat_groups,
     rarefied_taxa_table,
     relative_abundances,
 )
@@ -62,19 +63,47 @@ def wilson_confidence_interval(p, n, alpha=0.05):
     return center - half_width, center + half_width
 
 
-def ncm(
-    type_label, label, taxonomy, years=None, habitats=None, beneficials=None, crops=None
-):
-    """Prepare and rarefy the data, then fit the NCM (see `fit_ncm`)."""
-    df_long = common_preparation(type_label, years, habitats, beneficials, crops)
+def ncm(type_label, taxonomy, years=None, beneficials=None, crops=None):
+    """
+    Prepare the data of both habitats, rarefy them together and fit the NCM to
+    each habitat (see `fit_ncm`). Both fits share one community size N, so
+    their migration rates m (which depend on N) are comparable.
+    """
+    df_long = common_preparation(type_label, years, HABITATS, beneficials, crops)
     df_abs = rarefied_taxa_table(df_long, taxonomy)
-    return fit_ncm(type_label, label, df_abs)
+    habitats = df_abs.index.get_level_values("Habitat")
+    return [
+        fit_ncm(type_label, habitat, df_abs[habitats == habitat])
+        for habitat in HABITATS
+    ]
+
+
+def ncm_validation(type_label, taxonomy):
+    """
+    Fit the NCM to each habitat of every year x crop [x beneficial] group with
+    both habitats (see `habitat_groups`). All samples are rarefied together, so
+    all fits share one community size N.
+    """
+    df_long = common_preparation(type_label)
+    df_abs = rarefied_taxa_table(df_long, taxonomy)
+    summaries = []
+    for (group, habitat), metadata in habitat_groups(df_abs).groupby(
+        ["Group", "Habitat"]
+    ):
+        result = fit_ncm(type_label, habitat, df_abs.iloc[metadata.index])
+        summary = ncm_results([result])
+        summary.insert(0, "Samples", len(metadata))
+        summary.insert(0, "Group", group)
+        summaries.append(summary)
+    summary = pd.concat(summaries).rename_axis("Habitat").reset_index()
+    summary.insert(0, "Kingdom", type_label)
+    return summary
 
 
 def fit_ncm(type_label, label, df_abs):
     """
     Fit the NCM to a rarefied table of absolute abundances (rows = samples,
-    columns = taxa), e.g. as returned by `rarefied_taxa_table`.
+    columns = taxa), e.g., as returned by `rarefied_taxa_table`.
     """
     community_size = int(df_abs.sum(axis=1).min())
     print(f"Community size: {community_size}")
@@ -566,17 +595,7 @@ def main():
 
     for type_label in KINGDOMS:
         print(f"\nProcessing Type: {type_label}")
-        results = []
-        for habitat in HABITATS:
-            result = ncm(
-                type_label,
-                habitat,
-                TAXONOMY,
-                years=YEARS,
-                habitats=habitat,
-                crops=CROPS,
-            )
-            results.append(result)
+        results = ncm(type_label, TAXONOMY, years=YEARS, crops=CROPS)
 
         all_results_nested[type_label] = results
 
@@ -646,6 +665,16 @@ def main():
         plot_combined_contingency(
             all_pivots["Fungi"], all_pivots["Bacteria"], path="Fig3_contingency.png"
         )
+
+    print("\nValidation in all groups with both habitats...")
+    validation = pd.concat(
+        [ncm_validation(type_label, TAXONOMY) for type_label in KINGDOMS]
+    )
+    validation.to_csv("ncm_validation.csv", index=False)
+    migration_rates = validation.pivot_table(
+        index=["Kingdom", "Group"], columns="Habitat", values="m"
+    )
+    print(migration_rates.round(3).to_string())
 
 
 if __name__ == "__main__":

@@ -1,7 +1,14 @@
 import numpy as np
 import pandas as pd
 
-from _settings import EXCLUDE_LOW_PHYLUM, LOW_PHYLUM, MIN_GROUP_SIZE, MIN_READS, SEED
+from _settings import (
+    EXCLUDE_LOW_PHYLUM,
+    HABITATS,
+    LOW_PHYLUM,
+    MIN_GROUP_SIZE,
+    MIN_READS,
+    SEED,
+)
 
 EXPERIMENT_COLUMNS = [
     "Experimental_Year",
@@ -558,15 +565,24 @@ def sample_groups(df):
     return metadata
 
 
+def habitat_groups(df):
+    """
+    `sample_groups(df)` of the groups with at least MIN_GROUP_SIZE samples in
+    each habitat. The index is the row position in `df`.
+    """
+    metadata = sample_groups(df)
+    sizes = metadata.groupby(["Group", "Habitat"]).size().unstack(fill_value=0)
+    sizes = sizes.reindex(columns=HABITATS, fill_value=0)
+    kept = sizes.index[(sizes >= MIN_GROUP_SIZE).all(axis=1)]
+    return metadata[metadata["Group"].isin(kept)]
+
+
 def paired_samples(df):
     """
     Field soil and rhizosphere samples of the same plots, in the same order. Groups with
     fewer than MIN_GROUP_SIZE samples per habitat are left out.
     """
-    metadata = sample_groups(df).rename_axis("row").reset_index()
-    metadata = metadata[
-        metadata.groupby("Group")["Group"].transform("size") >= 2 * MIN_GROUP_SIZE
-    ]
+    metadata = habitat_groups(df).rename_axis("row").reset_index()
     fs = metadata[metadata["Habitat"] == "Field_Soil"].set_index(PLOT_COLUMNS)
     rh = metadata[metadata["Habitat"] == "Rhizosphere"].set_index(PLOT_COLUMNS)
     plots = fs.index.intersection(rh.index)

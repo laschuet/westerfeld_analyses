@@ -16,6 +16,7 @@ from sklearn.metrics.pairwise import pairwise_distances
 
 from _preparation import (
     common_preparation,
+    habitat_groups,
     rarefied_taxa_table,
     relative_abundances,
 )
@@ -24,6 +25,7 @@ from _settings import (
     CROPS,
     HABITAT_COLORS,
     HABITAT_LABELS,
+    HABITATS,
     KINGDOMS,
     SEED,
     TAXONOMY,
@@ -100,6 +102,41 @@ def permdisp(df_relative, factor, test="median", permutations=999, seed=SEED):
         permutations=permutations,
         seed=seed,
     )
+
+
+def permanova_r2(result):
+    """
+    Share of the variation explained by the factor of a PERMANOVA `result`,
+    from its pseudo-F: F = (R^2 / (g - 1)) / ((1 - R^2) / (n - g)).
+    """
+    f_stat = result["test statistic"]
+    n, g = result["sample size"], result["number of groups"]
+    return f_stat * (g - 1) / (f_stat * (g - 1) + (n - g))
+
+
+def habitat_validation(df_relative):
+    """
+    PERMANOVA and PERMDISP of habitat in every year x crop [x beneficial] group
+    with both habitats (see `habitat_groups`).
+    """
+    rows = []
+    for group, metadata in habitat_groups(df_relative).groupby("Group"):
+        df_group = df_relative.iloc[metadata.index]
+        permanova_result = permanova(df_group, "Habitat")
+        sizes = metadata["Habitat"].value_counts()
+        rows.append(
+            {
+                "Group": group,
+                **{
+                    f"n {HABITAT_LABELS[habitat]}": sizes[habitat]
+                    for habitat in HABITATS
+                },
+                "R^2": permanova_r2(permanova_result),
+                "p PERMANOVA": permanova_result["p-value"],
+                "p PERMDISP": permdisp(df_group, "Habitat", test="centroid")["p-value"],
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def _tsne(df_relative, perplexity):
@@ -269,11 +306,7 @@ def plot_ordination_multi(
 
         perm_res, disp_res = stats[type_label]
         p_val_perm = perm_res["p-value"]
-        # R^2 (share of variation explained by habitat) from pseudo-F:
-        # F = (R^2 / (g - 1)) / ((1 - R^2) / (n - g))
-        f_stat = perm_res["test statistic"]
-        n, g = perm_res["sample size"], perm_res["number of groups"]
-        r2_perm = f_stat * (g - 1) / (f_stat * (g - 1) + (n - g))
+        r2_perm = permanova_r2(perm_res)
         p_val_disp = disp_res["p-value"]
 
         perm_str = "p < 0.001" if p_val_perm < 0.001 else f"p = {p_val_perm:.3f}"
@@ -415,6 +448,20 @@ def main():
     plot_ordination_multi(
         all_results, all_stats, "Habitat", "Crop", path="Fig1_ordination_combined.png"
     )
+
+    # Validation: habitat effect in every group with both habitats, with all
+    # samples rarefied together as in the machine-learning analyses.
+    validations = []
+    for type_label in KINGDOMS:
+        df_relative = relative_abundances(
+            rarefied_taxa_table(common_preparation(type_label), TAXONOMY)
+        )
+        validation = habitat_validation(df_relative)
+        validation.insert(0, "Kingdom", type_label)
+        validations.append(validation)
+    validation = pd.concat(validations)
+    validation.to_csv("ordination_validation.csv", index=False)
+    print(validation.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

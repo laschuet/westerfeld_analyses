@@ -1,14 +1,18 @@
+import numpy as np
 import pandas as pd
 
 from _preparation import (
     common_preparation,
     filter_prevalence,
+    habitat_groups,
     mclr,
     rarefied_taxa_table,
     relative_abundances,
+    resolve_filter,
 )
 from _settings import (
     CROPS,
+    HABITAT_LABELS,
     HABITATS,
     KINGDOMS,
     TAXONOMY,
@@ -162,6 +166,26 @@ def export_cooccurrence_results(path, graphs, labels):
             df.to_excel(writer, sheet_name=_sanitize_sheet_name(name))
 
 
+def network_table(
+    tables, min_prevalence, use_mclr=True, mclr_pseudocount=1, block_scale=None
+):
+    kingdom_frames = []
+    for kingdom, df_abs in tables.items():
+        df_rel = relative_abundances(df_abs)
+        if min_prevalence is not None:
+            df_rel = filter_prevalence(df_rel, min_prevalence)
+
+        if use_mclr:
+            df_rel = mclr(df_rel, pseudocount=mclr_pseudocount)
+
+        df_rel = _scale_block(df_rel, block_scale)
+
+        df_rel.columns = [f"{kingdom}:{taxon}" for taxon in df_rel.columns]
+        kingdom_frames.append(df_rel)
+
+    return pd.concat(kingdom_frames, axis=1, join="inner")
+
+
 def cooccurrence(
     kingdoms,
     graph_creator,
@@ -176,12 +200,9 @@ def cooccurrence(
 ):
     # `kingdoms` maps each kingdom to the taxonomy level to
     # aggregate it at, e.g. `{"Fungi": "Species", "Bacteria": "Genus"}`.
-    # Per-kingdom: rarefy -> relative abundance -> mCLR within its own
-    # composition (so the mCLR's geometric-mean reference stays coherent and the
-    # different sequencing depths don't contaminate each other), optionally
-    # block-scale, then inner-join the per-kingdom frames on the sample axis.
-    # Columns are prefixed with the kingdom (e.g. "Fungi:species_x") so each
-    # node's origin is explicit in the resulting graph.
+    # Per kingdom, both habitats are rarefied together (one depth for all
+    # networks and NCM fits of a kingdom); the samples of `habitats` then form
+    # the network table (see `network_table`).
     # Each graph creator sets its own prevalence filter via `min_prevalence`
     # (correlation: 0.5, Graphical Lasso: 0.8); None keeps every taxon.
     # `annotate_niche`: fit the NCM to each kingdom's rarefied table (the same
@@ -189,35 +210,29 @@ def cooccurrence(
     # annotate the nodes with the generalist/specialist classification of this
     # habitat (see `graph.niche.ncm_niche_classification`). `habitats` must
     # then be a single habitat.
-    min_prevalence = getattr(graph_creator, "min_prevalence", None)
-
-    kingdom_frames = []
+    tables = {}
     lookup_frames = []
     ncm_results = []
     for kingdom, taxonomy in kingdoms.items():
-        df_long = common_preparation(kingdom, years, habitats, beneficials, crops)
+        df_long = common_preparation(kingdom, years, HABITATS, beneficials, crops)
         df_abs = rarefied_taxa_table(df_long, taxonomy)
+        selected = resolve_filter(habitats, df_long, "Habitat")
+        df_long = df_long[df_long["Habitat"].isin(selected)]
+        df_abs = df_abs[df_abs.index.get_level_values("Habitat").isin(selected)]
+        tables[kingdom] = df_abs
         if annotate_niche:
             ncm_results.append(fit_ncm(kingdom, habitats, df_abs))
-        df_rel = relative_abundances(df_abs)
-        if min_prevalence is not None:
-            df_rel = filter_prevalence(df_rel, min_prevalence)
-
-        if use_mclr:
-            df_rel = mclr(df_rel, pseudocount=mclr_pseudocount)
-        df_rel = _scale_block(df_rel, block_scale)
-
-        prefix = f"{kingdom}:"
-        rel_columns = [f"{prefix}{taxon}" for taxon in df_rel.columns]
-        df_rel.columns = rel_columns
-
-        kingdom_frames.append(df_rel)
-        if annotate_niche:
             lookup_frames.append(
                 _build_taxon_lookup(df_long, taxonomy, kingdom, habitats)
             )
 
-    df_combined = pd.concat(kingdom_frames, axis=1, join="inner")
+    df_combined = network_table(
+        tables,
+        getattr(graph_creator, "min_prevalence", None),
+        use_mclr,
+        mclr_pseudocount,
+        block_scale,
+    )
     df_lookup = pd.concat(lookup_frames, axis=0) if annotate_niche else None
     niche = ncm_niche_classification(ncm_results) if annotate_niche else None
 
@@ -226,6 +241,81 @@ def cooccurrence(
         df_lookup=df_lookup,
         niche=niche,
     )
+
+
+def edge_replication(graphs, labels, kingdoms, graph_creator):
+    """
+    Do the edges of the main networks (`graphs`, one per habitat in `labels`)
+    recur in independent samples? Independent are all groups with both
+    habitats (see `habitat_groups`) outside the main data (YEARS x CROPS). All
+    samples are rarefied together. Each group forms a network table as the main
+    data (see `network_table`), centred like it (see
+    `CorrelationGraph.centered`).
+
+    An edge is replicated if its taxa correlate with the same sign and
+    p < 0.05. Shared edges are in all `graphs`. The background is the same
+    share for all other pairs of taxa, with the sign of their correlation in
+    the main data.
+    """
+    tables = {}
+    for kingdom, taxonomy in kingdoms.items():
+        df_abs = rarefied_taxa_table(common_preparation(kingdom), taxonomy)
+        metadata = habitat_groups(df_abs)
+        in_main_data = metadata["Experimental_Year"].isin(np.atleast_1d(YEARS)) & (
+            metadata["Crop"].isin(CROPS)
+        )
+        metadata = metadata[~in_main_data]
+        group = pd.Index(metadata["Group"].to_numpy(), name="Group")
+        tables[kingdom] = df_abs.iloc[metadata.index].set_index(group, append=True)
+
+    edge_sets = [{frozenset(edge) for edge in graph.edges} for graph in graphs]
+    shared = set.intersection(*edge_sets)
+
+    rows = []
+    for graph, label, edges in zip(graphs, labels, edge_sets):
+        main_correlations, _ = graph_creator.calculate_correlations(graph.graph["data"])
+        habitat_tables = {
+            kingdom: table[table.index.get_level_values("Habitat") == label]
+            for kingdom, table in tables.items()
+        }
+        groups = habitat_tables[next(iter(kingdoms))].index.get_level_values("Group")
+        for group in sorted(groups.unique()):
+            group_tables = {
+                kingdom: table[table.index.get_level_values("Group") == group]
+                for kingdom, table in habitat_tables.items()
+            }
+            df = graph_creator.centered(
+                network_table(group_tables, graph_creator.min_prevalence)
+            )
+            correlations, p_values = graph_creator.calculate_correlations(df)
+
+            taxa = df.columns.intersection(main_correlations.columns)
+            first, second = np.triu_indices(len(taxa), k=1)
+            pairs = [frozenset(pair) for pair in zip(taxa[first], taxa[second])]
+            same_sign = np.sign(correlations.loc[taxa, taxa].to_numpy()) == np.sign(
+                main_correlations.loc[taxa, taxa].to_numpy()
+            )
+            significant = p_values.loc[taxa, taxa].to_numpy() < 0.05
+            replicated = pd.Series(
+                (same_sign & significant)[first, second], index=pairs
+            )
+            is_edge = replicated.index.isin(edges)
+            is_shared = replicated.index.isin(shared)
+
+            rows.append(
+                {
+                    "habitat": HABITAT_LABELS[label],
+                    "group": group,
+                    "n": len(df),
+                    "edges_tested": f"{is_edge.sum()} of {len(edges)}",
+                    "edges_replicated": replicated[is_edge].mean(),
+                    "shared_tested": f"{is_shared.sum()} of {len(shared)}",
+                    "shared_replicated": replicated[is_shared].mean(),
+                    "background_tested": int((~is_edge).sum()),
+                    "background_replicated": replicated[~is_edge].mean(),
+                }
+            )
+    return pd.DataFrame(rows)
 
 
 def main():
@@ -312,6 +402,11 @@ def main():
     # Excel exports
     export_common_edges_to_excel("common_edges.xlsx", graphs, labels)
     export_cooccurrence_results("cooccurrence.xlsx", graphs, labels)
+
+    print("\nEdge replication in all other groups with both habitats")
+    replication = edge_replication(graphs, labels, kingdoms, graph_creator)
+    replication.to_csv("cooccurrence_validation.csv", index=False)
+    print(replication.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

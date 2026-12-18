@@ -34,11 +34,14 @@ class CorrelationGraph(GraphCreationMethod):
     # appear when each taxon is shuffled independently (see `chance_edges`);
     # with it, < 1 %.
     min_prevalence = MIN_PREVALENCE
-    # Sample-index levels whose group means are removed from each taxon before
-    # correlating, e.g. ("Crop", "Treatment"): edges then show co-variation
-    # within the same crop and management instead of shared responses to them.
+    # Sample-index levels whose cell means are removed from each taxon before
+    # correlating (see `centered`). With the experimental cell (year x crop x
+    # beneficial x treatment; in the paper's data crop x treatment), edges show
+    # co-variation among replicate plots instead of shared responses to crop and
+    # management or differences between cells, such as the low-Actinomycetota
+    # samples clustering in winter wheat 1 (see LOW_PHYLUM in _settings.py).
     # None pools all samples.
-    design_factors = None
+    design_factors = ("Experimental_Year", "Crop", "Beneficial", "Treatment")
 
     def __init__(self, coefficient="spearman", threshold=0.68):
         self.coefficient = coefficient
@@ -95,19 +98,25 @@ class CorrelationGraph(GraphCreationMethod):
             counts.append(len(self.edges(shuffled)[0]))
         return float(np.mean(counts))
 
+    def centered(self, df):
+        """`df` minus the mean of each `design_factors` cell (unchanged if None)."""
+        if self.design_factors is None:
+            return df
+        return df - df.groupby(level=list(self.design_factors)).transform("mean")
+
     def create_network(
         self,
         df: pd.DataFrame,
         df_lookup: pd.DataFrame | None = None,
         niche: pd.DataFrame | None = None,
     ) -> nx.Graph:
-        if self.design_factors:
-            df = df - df.groupby(level=list(self.design_factors)).transform("mean")
+        df = self.centered(df)
         G = nx.Graph()
         taxa = df.columns
         for i, j, rho in zip(*self.edges(df)):
             G.add_edge(taxa[i], taxa[j], weight=rho, positive_association=rho > 0)
         G.graph["chance_edges"] = self.chance_edges(df)
+        G.graph["data"] = df  # the (centred) table the edges are computed from
 
         _annotate_kingdoms(G)
         if df_lookup is not None and niche is not None:

@@ -33,7 +33,7 @@ MIN_READS = 6000
 MIN_PREVALENCE = 0.5
 
 # Groups (year x crop [x beneficial], see `sample_groups`) with fewer samples
-# per habitat are left out of the machine-learning analyses
+# per habitat are left out of the machine-learning analyses and validations
 MIN_GROUP_SIZE = 8
 
 # Settings for figures and tables
