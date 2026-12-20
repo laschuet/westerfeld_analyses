@@ -35,6 +35,7 @@ class NCMResult:
     rsquared: float
     N: float
     m: float
+    m_stderr: float
 
     @property
     def Nm(self):
@@ -142,6 +143,7 @@ def fit_ncm(type_label, label, df_abs):
 
     N = ncm_result.params["N"].value
     m = ncm_result.params["m"].value
+    m_stderr = ncm_result.params["m"].stderr
     print("DONE")
     print(f"Nm: {N * m}")
 
@@ -163,6 +165,7 @@ def fit_ncm(type_label, label, df_abs):
         rsquared=ncm_result.rsquared,
         N=N,
         m=m,
+        m_stderr=np.nan if m_stderr is None else m_stderr,
     )
 
 
@@ -377,6 +380,10 @@ def ncm_results(results):
         rows.append(
             {
                 "m": result.m,
+                "m SE": result.m_stderr,
+                # m is a probability, so the interval is clipped to [0, 1]
+                "m 95% CI low": max(result.m - 1.96 * result.m_stderr, 0.0),
+                "m 95% CI high": min(result.m + 1.96 * result.m_stderr, 1.0),
                 "N": result.N,
                 "Nm": result.Nm,
                 "R^2": result.rsquared,
