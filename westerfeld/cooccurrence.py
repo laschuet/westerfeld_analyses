@@ -35,10 +35,10 @@ from graph.niche import (
     ncm_niche_classification,
     niche_status_table,
     niche_summary,
-    plot_degree_shift_scatter_labeled_split,
-    plot_niche_consistency,
-    plot_niche_grid,
-    plot_niche_stability_and_degree_change,
+    # plot_degree_shift_scatter_labeled_split,
+    # plot_niche_consistency,
+    # plot_niche_grid,
+    # plot_niche_stability_and_degree_change,
     plot_occurrence_vs_abundance_grid,
 )
 from ncm import fit_ncm
@@ -392,10 +392,11 @@ def main():
 
     # Plots niche
     plot_occurrence_vs_abundance_grid(graphs, labels)
-    plot_niche_grid(graphs, labels)
-    plot_niche_consistency(graphs, labels)
-    plot_niche_stability_and_degree_change(graphs, labels)
-    plot_degree_shift_scatter_labeled_split(graphs, labels)
+    # Not in the paper so far. Uncomment these and their imports to plot them again
+    # plot_niche_grid(graphs, labels)
+    # plot_niche_consistency(graphs, labels)
+    # plot_niche_stability_and_degree_change(graphs, labels)
+    # plot_degree_shift_scatter_labeled_split(graphs, labels)
 
     # Excel exports
     export_common_edges_to_excel("common_edges.xlsx", graphs, labels)

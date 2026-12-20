@@ -269,8 +269,6 @@ def plot_occurrence_vs_abundance_grid(
         ax.grid(True, linestyle="--", alpha=0.5)
 
     # Legenden erstellen
-    handles, labels_legend = axes[0].get_legend_handles_labels()
-
     legend_marker = []
     for kingdom in unique_kingdoms:
         mk = marker_map.get(kingdom, "o")

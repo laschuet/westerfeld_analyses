@@ -124,6 +124,22 @@ _METRICS = {
 
 
 ### (4) ###
+def _sorted_edge_subgraph(G: nx.Graph, edges) -> nx.Graph:
+    """
+    Copy of the edge subgraph of `G` with its nodes in sorted order. The node
+    order of `G.edge_subgraph` can follow a Python set, which changes between
+    runs, and seeded layouts such as `nx.spring_layout` depend on it.
+    """
+    subgraph = G.edge_subgraph(edges)
+    H = nx.Graph()
+    H.graph.update(subgraph.graph)
+    H.add_nodes_from(sorted(subgraph.nodes(data=True)))
+    H.add_edges_from(
+        sorted(subgraph.edges(data=True), key=lambda edge: sorted(edge[:2]))
+    )
+    return H
+
+
 def _canonical_edges(G: nx.Graph):
     """Return edges as a set of sorted tuples (so (a,b) == (b,a))."""
     return {tuple(sorted(e)) for e in G.edges}
@@ -292,7 +308,7 @@ def plot_diff_grid(
     unique_g2 = edges_g2 - common_edges
 
     if common_edges:
-        G_common_layout = graphs[0].edge_subgraph(common_edges).copy()
+        G_common_layout = _sorted_edge_subgraph(graphs[0], common_edges)
         pos_common = nx.spring_layout(G_common_layout, seed=SEED, k=0.3)
     else:
         pos_common = {}
@@ -309,7 +325,7 @@ def plot_diff_grid(
             ax.set_axis_off()
             return
 
-        G_sub = G.edge_subgraph(edges_to_draw).copy()
+        G_sub = _sorted_edge_subgraph(G, edges_to_draw)
 
         current_pos = (
             use_fixed_pos
@@ -470,40 +486,37 @@ def plot_common_only_detailed(
         print("No common edges found.")
         return
 
-    G_common = nx.edge_subgraph(graphs[0], common_edges).copy()
+    G_common = _sorted_edge_subgraph(graphs[0], common_edges)
 
-    # Grid erstellen: 2 Zeilen, 2 Spalten
-    import matplotlib.gridspec as gridspec
+    from matplotlib import gridspec
+
+    edges_by_type = {
+        e_type: [
+            e for e in G_common.edges() if edge_kingdom_type(G_common, *e) == e_type
+        ]
+        for e_type in ("Fungi-Fungi", "Fungi-Bacteria", "Bacteria-Bacteria")
+    }
+    # Only edge types with shared edges get a panel: the fungal ones side by
+    # side on top, the bacterial one below across the full width (1.5x as high).
+    top = [
+        e_type for e_type in ("Fungi-Fungi", "Fungi-Bacteria") if edges_by_type[e_type]
+    ]
+    height_ratios = ([1] if top else []) + (
+        [1.5] if edges_by_type["Bacteria-Bacteria"] else []
+    )
 
     fig = plt.figure(figsize=figsize)
     gs = gridspec.GridSpec(
-        2, 2, height_ratios=[1, 1.5]
-    )  # Obere Reihe 1, Untere (Bakterien) 1.5x so hoch
-
-    ax1 = fig.add_subplot(gs[0, 0])
-    ax2 = fig.add_subplot(gs[0, 1])
-    ax3 = fig.add_subplot(gs[1, :])  # Unten reicht über beide Spalten
-
+        len(height_ratios), max(len(top), 1), height_ratios=height_ratios
+    )
     plot_config = [
-        (ax1, "Fungi-Fungi"),
-        (ax2, "Fungi-Bacteria"),
-        (ax3, "Bacteria-Bacteria"),
+        (fig.add_subplot(gs[0, column]), e_type) for column, e_type in enumerate(top)
     ]
+    if edges_by_type["Bacteria-Bacteria"]:
+        plot_config.append((fig.add_subplot(gs[-1, :]), "Bacteria-Bacteria"))
 
     for ax, e_type in plot_config:
-        edges = [
-            e
-            for e in G_common.edges()
-            if edge_kingdom_type(G_common, e[0], e[1]) == e_type
-        ]
-
-        if not edges:
-            ax.text(0.5, 0.5, "No edges", ha="center", va="center")
-            ax.set_title(f"{e_type}\n(0 edges)")
-            ax.axis("off")
-            continue
-
-        G_sub = G_common.edge_subgraph(edges).copy()
+        G_sub = _sorted_edge_subgraph(G_common, edges_by_type[e_type])
         pos = nx.spring_layout(G_sub, seed=SEED, k=2.0)
 
         nx.draw_networkx_edges(
