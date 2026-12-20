@@ -33,6 +33,8 @@ from graph.creation import (
 )
 from graph.niche import (
     ncm_niche_classification,
+    niche_status_table,
+    niche_summary,
     plot_degree_shift_scatter_labeled_split,
     plot_niche_consistency,
     plot_niche_grid,
@@ -144,17 +146,15 @@ def export_cooccurrence_results(path, graphs, labels):
                     writer,
                     sheet_name=_sanitize_sheet_name(f"{label} Niche Classification"),
                 )
-                niche_summary = (
-                    node_attrs["generalist_or_specialist"]
-                    .value_counts()
-                    .rename_axis("classification")
-                    .reset_index(name="count")
-                )
-                niche_summary.to_excel(
+                niche_summary(graph).to_excel(
                     writer,
                     sheet_name=_sanitize_sheet_name(f"{label} Niche Summary"),
-                    index=False,
                 )
+
+        if len(graphs) == 2 and all("niche" in graph.graph for graph in graphs):
+            niche_status_table(*graphs, labels).to_excel(
+                writer, sheet_name="Niche Status"
+            )
 
         for metric, df in pairwise_metrics.items():
             df.to_excel(writer, sheet_name=_sanitize_sheet_name(f"Pairwise {metric}"))
@@ -347,7 +347,7 @@ def main():
     labels = HABITATS
 
     print("\nPer-graph metrics")
-    print(compare_graph_metrics(graphs, labels))
+    print(compare_graph_metrics(graphs, labels).to_string())
 
     for graph, label in zip(graphs, labels):
         print(f"\nEdge-type summary for {label}")
@@ -381,12 +381,10 @@ def main():
     print(compare_graphs_pairwise(graphs, labels, "nodes_iou", pair_type="Bacteria"))
 
     for graph, label in zip(graphs, labels):
-        node_attrs = pd.DataFrame.from_dict(
-            dict(graph.nodes(data=True)), orient="index"
-        )
-        if "generalist_or_specialist" in node_attrs.columns:
-            print(f"\nNiche classification counts for {label}")
-            print(node_attrs["generalist_or_specialist"].value_counts())
+        print(f"\nNiche summary for {label}")
+        print(niche_summary(graph).round(3).to_string())
+    print("\nNiche status of the genera in both networks")
+    print(niche_status_table(*graphs, labels)["status"].value_counts())
 
     # Plots network
     plot_diff_grid(graphs, labels)

@@ -111,7 +111,7 @@ def _annotate_niche(G, df_lookup, niche):
 
         attributes = df_lookup.loc[node].copy()
         attributes["generalist_or_specialist"] = (
-            spec_or_gen if spec_or_gen is not None else "None"
+            spec_or_gen if pd.notna(spec_or_gen) else "None"
         )
         attributes["mean_relative_abundance"] = mean_ab
         attributes["occurrence_frequency"] = occ_freq
@@ -119,6 +119,47 @@ def _annotate_niche(G, df_lookup, niche):
         nodes_attr[node] = attributes
 
     nx.set_node_attributes(G, nodes_attr)
+    G.graph["niche"] = niche
+
+
+def niche_summary(G):
+    """
+    Generalists, specialists and neutral genera of an annotated network (see
+    `_annotate_niche`): their number and share among the network's genera and
+    among all genera the network was built from (after the prevalence filter),
+    and their mean and median degree.
+    """
+    classes = G.graph["niche"]["generalist_or_specialist"]
+    filtered = classes.reindex(G.graph["data"].columns).fillna("None")
+    nodes = pd.Series(dict(G.nodes(data="generalist_or_specialist")))
+    degree = pd.Series(dict(G.degree))
+    summary = pd.DataFrame(
+        {
+            "network genera": nodes.value_counts(),
+            "share of network genera": nodes.value_counts(normalize=True),
+            "filtered genera": filtered.value_counts(),
+            "share of filtered genera": filtered.value_counts(normalize=True),
+            "mean degree": degree.groupby(nodes).mean(),
+            "median degree": degree.groupby(nodes).median(),
+        }
+    )
+    return summary.rename(index={"None": "Neutral"}).rename_axis("classification")
+
+
+def niche_status_table(G1, G2, labels):
+    """
+    `niche_status` of every genus in both networks, with its classification
+    and degree in each.
+    """
+    rows = {}
+    for node in sorted(set(G1.nodes) & set(G2.nodes)):
+        rows[node] = {"status": niche_status(G1, G2, node)}
+        for G, label in zip((G1, G2), labels):
+            rows[node][f"{label} classification"] = G.nodes[node][
+                "generalist_or_specialist"
+            ]
+            rows[node][f"{label} degree"] = G.degree[node]
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis("genus")
 
 
 def extract_niche_data(graphs, labels):
@@ -191,6 +232,8 @@ def plot_occurrence_vs_abundance_grid(
     unique_classes = set()
     for val in niche_values:
         unique_classes.add(str(val) if val is not None else "None")
+    # Fixed order (that of `color_map`) so the legend is the same in every run
+    unique_classes = [niche for niche in color_map if niche in unique_classes]
 
     for ax, label in zip(axes, labels):
         df_habitat = df[df["Habitat"] == label]
@@ -249,7 +292,7 @@ def plot_occurrence_vs_abundance_grid(
         # None-Objekt zu String konvertieren für sicheren Vergleich
         n_class_str = str(n_class) if n_class is not None else "None"
         col = color_map.get(n_class_str, "gray")
-        label_text = "Unclassified" if n_class_str == "None" else n_class_str
+        label_text = "Neutral" if n_class_str == "None" else n_class_str
         legend_color.append(
             Line2D(
                 [0],
