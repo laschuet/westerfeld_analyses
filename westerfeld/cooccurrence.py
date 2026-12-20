@@ -27,6 +27,7 @@ from graph.comparison import (
     graph_node_type_summary,
     plot_common_only_detailed,
     plot_diff_grid,
+    shared_edges,
 )
 from graph.creation import (
     CorrelationGraph,
@@ -253,9 +254,9 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
     `CorrelationGraph.centered`).
 
     An edge is replicated if its taxa correlate with the same sign and
-    p < 0.05. Shared edges are in all `graphs`. The background is the same
-    share for all other pairs of taxa, with the sign of their correlation in
-    the main data.
+    p < 0.05. Shared edges are in both `graphs` with the same sign (see
+    `shared_edges`). The background is the same share for all other pairs of
+    taxa, with the sign of their correlation in the main data.
     """
     tables = {}
     for kingdom, taxonomy in kingdoms.items():
@@ -269,7 +270,7 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
         tables[kingdom] = df_abs.iloc[metadata.index].set_index(group, append=True)
 
     edge_sets = [{frozenset(edge) for edge in graph.edges} for graph in graphs]
-    shared = set.intersection(*edge_sets)
+    shared = {frozenset(edge) for edge in shared_edges(*graphs)}
 
     rows = []
     for graph, label, edges in zip(graphs, labels, edge_sets):
