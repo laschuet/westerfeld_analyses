@@ -1,85 +1,42 @@
 # Westerfeld analyses
 
-Accompanying repository. This repository contains the analysis scripts.
+Analysis scripts for the fungal and bacterial communities in field soil and
+rhizosphere of the long-term field experiment Westerfeld (Bernburg, Germany).
 
-## Getting started
+## Setup
 
-The following few steps are necessary to get started.
-
-### Get the repository
-
-Clone the repository with [Git](https://www.git-scm.com):
-```
-git clone https://github.com/laschuet/westerfeld_analyses.git
-```
-
-Alternatively,
-[download](https://github.com/laschuet/westerfeld_analyses/archive/refs/heads/main.zip)
-and unzip the repository as a file.
-
-### Install Python dependencies
-
-The scripts provided are written in [Python 3](https://www.python.org).
-
-We recommend using [uv](https://docs.astral.sh/uv) for managing all
-dependencies. Please follow the official [installation
-instructions](https://docs.astral.sh/uv/getting-started/installation).
-
-Create the project environment in the root directory of this repository:
-```
-uv sync
-```
-
-### Get the dataset
-
-Get the [dataset](https://doi.org/10.20387/bonares-w669-gdsd) from the [BonaRes
-Repository for Soil and Agricultural Research
-Data](https://www.bonares.de/research-data).
-
-Move the dataset into the root directory of this repository, i.e., the dataset
-should be located next to this README.
+1. Clone the repository:
+   ```
+   git clone https://github.com/laschuet/westerfeld_analyses.git
+   ```
+2. Install Python 3.12 and the dependencies with
+   [uv](https://docs.astral.sh/uv):
+   ```
+   uv sync
+   ```
+3. Download the [dataset](https://doi.org/10.20387/bonares-w669-gdsd) from the
+   BonaRes Repository and put its CSV files into the directory that contains
+   this repository, i.e., next to the repository folder.
 
 ## Analyses
 
-Run the analyses:
+Run the scripts from the root of this repository, e.g.:
 ```
 uv run westerfeld/ncm.py
 ```
+The results are written to the current directory.
 
-## Using Docker
+| Script | Analysis | Results |
+|---|---|---|
+| `ordination.py` | t-SNE, PERMANOVA, PERMDISP | `Fig1_*`, `FigS1_*`, `ordination_*.csv` |
+| `ncm.py` | Neutral community model | `Fig2_*`, `Fig3_*`, `ncm_*` |
+| `cooccurrence.py` | Co-occurrence networks | `Fig4_*`, `Fig5_*`, `FigS2_*`, `cooccurrence*`, `common_edges.xlsx` |
+| `markers.py` | Habitat classification and marker genera | `FigML1_*`, `FigML2_*`, `markers.xlsx` |
+| `recruitment.py` | Rhizosphere recruitment from the field soil | `FigML3_*`, `recruitment.xlsx` |
 
-We provide a pre-build docker image which contains all necessary dependencies. This requires a [docker installation](https://docs.docker.com/engine/install/).
-
-Run the scripts usind docker run: 
-
-**Analyses:**
-```bash
-docker run \
--v /path/to/data:/app/input \
--v /path/to/results:/app/out \
-ghcr.io/laschuet/westerfeld_analyses:latest westerfeld/ncm.py
-```
-
-**Co-occurence network analysis:**
-```bash
-docker run \
--v /path/to/data:/app/input \
--v /path/to/results:/app/out \
-ghcr.io/laschuet/westerfeld_analyses:latest westerfeld/cooccurence.py
-```
-
-> This maps both the data folder to `/app/input` and the results at `/app/out`.
-
-
-### Building Docker Image Manually
-
-The docker image can also be build locally:
-
-```bash
-docker build -t westerfeld-analyses -f docker/Dockerfile .
-```
-
-> To run this image, run the commands above but replace `ghcr.io/laschuet/westerfeld_analyses:latest` with `westerfeld-analyses`.
+`ordination.py`, `ncm.py`, and `cooccurrence.py` also validate their results in
+other crops and years (`*_validation.csv`). Settings shared by all analyses are
+in `westerfeld/_settings.py`.
 
 ## License
 
