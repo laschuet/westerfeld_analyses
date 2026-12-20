@@ -20,6 +20,7 @@ from _settings import (
     TAXONOMY,
     YEARS,
 )
+from _utils import latex_table
 
 
 @dataclass
@@ -592,6 +593,71 @@ def export_report(pivot, categories, type_label):
     print(f"Report written: {output_path}")
 
 
+# Abbreviations in the captions of the paper's NCM tables
+TABLE_ABBREVIATIONS = (
+    "FS: Field soil, RH: Rhizosphere, MRA: Mean relative abundance, "
+    "Pred: Prediction, log2FC: $log_{2}$ Fold Change"
+)
+TABLE_FORMATS = {"FS MRA": "{:.6f}", "RH MRA": "{:.6f}", "log2FC": "{:.2f}"}
+
+
+def genus_table(pivot):
+    """The NCM results of `pivot`, one row per genus, as in the paper's tables."""
+    return (
+        pd.DataFrame(
+            {
+                "FS MRA": pivot["FS_RA"],
+                "RH MRA": pivot["RH_RA"],
+                "FS Pred": pivot["Prediction"]["FS"],
+                "RH Pred": pivot["Prediction"]["RH"],
+                "log2FC": pivot["log2FC_RA"],
+                "Category": pivot["Category"],
+            }
+        )
+        .rename_axis("Genus")
+        .reset_index()
+    )
+
+
+def latex_tables(pivots):
+    """
+    LaTeX code of the paper's NCM tables by label: per kingdom, the 10 genera
+    with the lowest and the 10 with the highest log2FC, and the genera of both
+    kingdoms with opposite predictions in the two habitats.
+    """
+    names = {
+        "Fungi": ("ncm_topten_fun", "fungal"),
+        "Bacteria": ("ncm_topten_bac", "bacterial"),
+    }
+    tables = {}
+    for type_label, pivot in pivots.items():
+        label, adjective = names[type_label]
+        genera = genus_table(pivot).sort_values("log2FC")
+        tables[label] = latex_table(
+            [genera.head(10), genera.tail(10).iloc[::-1]],
+            label,
+            f"The top 10 most differentially abundant {adjective} taxa. "
+            f"{TABLE_ABBREVIATIONS}",
+            TABLE_FORMATS,
+        )
+
+    opposite = pd.concat(
+        genus_table(pivot).assign(Kingdom=type_label)
+        for type_label, pivot in pivots.items()
+    )
+    opposite = opposite[opposite["Category"] == "Opposite"].sort_values(
+        "log2FC", ascending=False
+    )
+    columns = ["Kingdom", "Genus", "FS MRA", "RH MRA", "FS Pred", "RH Pred", "log2FC"]
+    tables["ncm_opposite"] = latex_table(
+        [opposite[opposite["FS Pred"] == fs][columns] for fs in ("below", "above")],
+        "ncm_opposite",
+        f"Taxa with strong habitat effect. {TABLE_ABBREVIATIONS}",
+        TABLE_FORMATS,
+    )
+    return tables
+
+
 def main():
     print("---------------------------")
     print("| NEUTRAL COMMUNITY MODEL |")
@@ -672,6 +738,11 @@ def main():
         plot_combined_contingency(
             all_pivots["Fungi"], all_pivots["Bacteria"], path="Fig3_contingency.png"
         )
+
+    print("\nWriting the LaTeX tables...")
+    for label, table in latex_tables(all_pivots).items():
+        with open(f"{label}.tex", "w") as file:
+            file.write(table)
 
     print("\nValidation in all groups with both habitats...")
     validation = pd.concat(

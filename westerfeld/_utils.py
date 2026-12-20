@@ -4,6 +4,39 @@ import pandas as pd
 import shap
 from scipy.stats import spearmanr
 
+# Characters with a special meaning in LaTeX text that table cells may contain
+LATEX_SPECIAL = str.maketrans({"_": r"\_", "&": r"\&", "%": r"\%", "#": r"\#"})
+
+
+def latex_table(blocks, label, caption, formats):
+    blocks = [block for block in blocks if len(block)]
+    columns = list(blocks[0].columns)
+    alignment = "".join("r" if column in formats else "l" for column in columns)
+
+    def row(cells):
+        return " & ".join(cells) + r" \\"
+
+    def cell(column, value):
+        if column in formats:
+            return formats[column].format(value)
+        return str(value).translate(LATEX_SPECIAL)
+
+    lines = [
+        r"\begin{table}",
+        rf"\caption{{\labtab{{{label}}} {caption}}}",
+        rf"\begin{{tabular}}{{{alignment}}}",
+        r"\toprule",
+        row(column.translate(LATEX_SPECIAL) for column in columns),
+        r"\midrule",
+    ]
+    for index, block in enumerate(blocks):
+        if index:
+            lines.append(r"\midrule")
+        for record in block.to_dict("records"):
+            lines.append(row(cell(column, record[column]) for column in columns))
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
 
 def calc_iou(d1, d2):
     """Jaccard index (intersection over union) of two collections."""
