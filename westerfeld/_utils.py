@@ -38,6 +38,12 @@ def latex_table(blocks, label, caption, formats):
     return "\n".join(lines) + "\n"
 
 
+def write_latex_tables(tables):
+    for label, table in tables.items():
+        with open(f"{label}.tex", "w") as file:
+            file.write(table)
+
+
 def calc_iou(d1, d2):
     """Jaccard index (intersection over union) of two collections."""
     union = set(d1 + d2)

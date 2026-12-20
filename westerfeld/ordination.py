@@ -31,6 +31,7 @@ from _settings import (
     TAXONOMY,
     YEARS,
 )
+from _utils import latex_table, write_latex_tables
 
 # Bray-Curtis is the standard dissimilarity for (relative) abundance data, so
 # ordination runs on relative abundances directly -- no mCLR. A non-Euclidean
@@ -137,6 +138,27 @@ def habitat_validation(df_relative):
             }
         )
     return pd.DataFrame(rows)
+
+
+def latex_validation(validation):
+    """LaTeX table of `habitat_validation` for all kingdoms."""
+    table = validation.rename(columns={"R^2": "$R^2$"})
+    return latex_table(
+        [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
+        "ordination_validation",
+        "Habitat effect in all groups with both habitats: PERMANOVA and PERMDISP "
+        "of habitat on Bray--Curtis distances~(999~permutations), with all "
+        "samples of a kingdom rarefied together. n: number of samples; $R^2$: "
+        "share of the variation explained by habitat; FS: field soil; RH: "
+        "rhizosphere; BMs: beneficial microbial consortium.",
+        {
+            "n FS": "{:d}",
+            "n RH": "{:d}",
+            "$R^2$": "{:.2f}",
+            "p PERMANOVA": "{:.3f}",
+            "p PERMDISP": "{:.3f}",
+        },
+    )
 
 
 def _tsne(df_relative, perplexity):
@@ -461,6 +483,7 @@ def main():
         validations.append(validation)
     validation = pd.concat(validations)
     validation.to_csv("ordination_validation.csv", index=False)
+    write_latex_tables({"ordination_validation": latex_validation(validation)})
     print(validation.round(3).to_string(index=False))
 
 

@@ -20,7 +20,7 @@ from _settings import (
     TAXONOMY,
     YEARS,
 )
-from _utils import latex_table
+from _utils import latex_table, write_latex_tables
 
 
 @dataclass
@@ -658,6 +658,89 @@ def latex_tables(pivots):
     return tables
 
 
+def latex_summary(summaries):
+    """LaTeX table of the NCM fits (see `ncm_results`) of each kingdom."""
+    blocks = [
+        pd.DataFrame(
+            {
+                "Kingdom": type_label,
+                "Habitat": summary.index.map(HABITAT_LABELS),
+                "$N$": summary["N"],
+                "$m$": summary["m"],
+                "95% CI of $m$": [
+                    f"{low:.3f}--{high:.3f}"
+                    for low, high in zip(
+                        summary["m 95% CI low"], summary["m 95% CI high"]
+                    )
+                ],
+                "$R^2$": summary["R^2"],
+                "Below": summary["Below"],
+                "Neutral": summary["Neutral"],
+                "Above": summary["Above"],
+            }
+        )
+        for type_label, summary in summaries.items()
+    ]
+    return latex_table(
+        blocks,
+        "ncm_summary",
+        "Neutral community model fits per kingdom and habitat. $N$: community "
+        "size, \\ie{}, the rarefaction depth; $m$: immigration rate with its 95\\% "
+        "confidence interval; $R^2$: goodness of fit; Below, Neutral, Above: "
+        "number of genera whose occurrence frequency lies below, within, or above "
+        "the 95\\% confidence interval of the prediction.",
+        {
+            "$N$": "{:,.0f}",
+            "$m$": "{:.3f}",
+            "95% CI of $m$": "{}",
+            "$R^2$": "{:.4f}",
+            "Below": "{:d}",
+            "Neutral": "{:d}",
+            "Above": "{:d}",
+        },
+    )
+
+
+def latex_validation(validation):
+    """LaTeX table of `ncm_validation` for all kingdoms, one row per group."""
+    by_habitat = {
+        HABITAT_LABELS[habitat]: rows.set_index(["Kingdom", "Group"])
+        for habitat, rows in validation.groupby("Habitat")
+    }
+    table = pd.DataFrame(
+        {
+            "n FS": by_habitat["FS"]["Samples"],
+            "n RH": by_habitat["RH"]["Samples"],
+            "$m$ FS": by_habitat["FS"]["m"],
+            "$m$ RH": by_habitat["RH"]["m"],
+            "$R^2$ FS": by_habitat["FS"]["R^2"],
+            "$R^2$ RH": by_habitat["RH"]["R^2"],
+        }
+    ).reset_index()
+    depths = validation.groupby("Kingdom")["N"].first()
+    depths = "; ".join(
+        f"{type_label.lower()}: {depths[type_label]:,.0f} reads"
+        for type_label in KINGDOMS
+    )
+    return latex_table(
+        [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
+        "ncm_validation",
+        "Neutral community model in all groups with both habitats. All samples "
+        f"of a kingdom were rarefied together ({depths}). n: number of samples; "
+        "$m$: immigration rate, with $m = 1$ as the upper bound of the fit; "
+        "$R^2$: goodness of fit; FS: field soil; RH: rhizosphere; BMs: "
+        "beneficial microbial consortium.",
+        {
+            "n FS": "{:d}",
+            "n RH": "{:d}",
+            "$m$ FS": "{:.3f}",
+            "$m$ RH": "{:.3f}",
+            "$R^2$ FS": "{:.2f}",
+            "$R^2$ RH": "{:.2f}",
+        },
+    )
+
+
 def main():
     print("---------------------------")
     print("| NEUTRAL COMMUNITY MODEL |")
@@ -665,6 +748,7 @@ def main():
 
     all_results_nested = {}
     all_pivots = {}
+    all_summaries = {}
 
     for type_label in KINGDOMS:
         print(f"\nProcessing Type: {type_label}")
@@ -729,6 +813,7 @@ def main():
 
         summary = ncm_results(results)
         summary.to_csv(f"ncm_summary_{type_label}.csv")
+        all_summaries[type_label] = summary
 
     print("\nGenerating combined NCM plot...")
     plot_ncm_combined_grid(all_results_nested, path="Fig2_ncm.png")
@@ -740,15 +825,16 @@ def main():
         )
 
     print("\nWriting the LaTeX tables...")
-    for label, table in latex_tables(all_pivots).items():
-        with open(f"{label}.tex", "w") as file:
-            file.write(table)
+    write_latex_tables(
+        latex_tables(all_pivots) | {"ncm_summary": latex_summary(all_summaries)}
+    )
 
     print("\nValidation in all groups with both habitats...")
     validation = pd.concat(
         [ncm_validation(type_label, TAXONOMY) for type_label in KINGDOMS]
     )
     validation.to_csv("ncm_validation.csv", index=False)
+    write_latex_tables({"ncm_validation": latex_validation(validation)})
     migration_rates = validation.pivot_table(
         index=["Kingdom", "Group"], columns="Habitat", values="m"
     )

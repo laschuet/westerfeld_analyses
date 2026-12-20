@@ -18,6 +18,7 @@ from _settings import (
     TAXONOMY,
     YEARS,
 )
+from _utils import latex_table, write_latex_tables
 from graph.comparison import (
     compare_graph_metrics,
     compare_graphs_pairwise,
@@ -308,15 +309,57 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
                     "habitat": HABITAT_LABELS[label],
                     "group": group,
                     "n": len(df),
-                    "edges_tested": f"{is_edge.sum()} of {len(edges)}",
+                    "edges": len(edges),
+                    "edges_tested": int(is_edge.sum()),
                     "edges_replicated": replicated[is_edge].mean(),
-                    "shared_tested": f"{is_shared.sum()} of {len(shared)}",
+                    "shared": len(shared),
+                    "shared_tested": int(is_shared.sum()),
                     "shared_replicated": replicated[is_shared].mean(),
                     "background_tested": int((~is_edge).sum()),
                     "background_replicated": replicated[~is_edge].mean(),
                 }
             )
     return pd.DataFrame(rows)
+
+
+def latex_replication(replication):
+    """LaTeX table of `edge_replication`, one block per habitat."""
+    table = pd.DataFrame(
+        {
+            "Habitat": replication["habitat"],
+            "Group": replication["group"],
+            "n": replication["n"],
+            "Edges tested": replication["edges_tested"],
+            "Edges repl.": 100 * replication["edges_replicated"],
+            "Shared tested": replication["shared_tested"],
+            "Shared repl.": 100 * replication["shared_replicated"],
+            "Unlinked repl.": 100 * replication["background_replicated"],
+        }
+    )
+    edges = replication.groupby("habitat")["edges"].first()
+    return latex_table(
+        [table[table["Habitat"] == habitat] for habitat in edges.index],
+        "cooccurrence_validation",
+        "Replication of the network edges in all other groups with both "
+        "habitats. An edge counts as replicated if its genera correlate with the "
+        "same sign and $p < 0.05$ after the same preprocessing and centring. "
+        "Tested: edges whose genera both passed the prevalence filter in the "
+        "group, of "
+        + ", ".join(f"{count} {habitat}" for habitat, count in edges.items())
+        + f", and {replication['shared'].iloc[0]} shared edges; repl.: share of "
+        "the tested edges that replicated~(\\%); unlinked: all other genus "
+        "pairs, with the sign of their correlation in the main data. n: number "
+        "of samples; FS: field soil; RH: rhizosphere; BMs: beneficial microbial "
+        "consortium.",
+        {
+            "n": "{:d}",
+            "Edges tested": "{:d}",
+            "Edges repl.": "{:.0f}",
+            "Shared tested": "{:d}",
+            "Shared repl.": "{:.0f}",
+            "Unlinked repl.": "{:.0f}",
+        },
+    )
 
 
 def main():
@@ -406,6 +449,7 @@ def main():
     print("\nEdge replication in all other groups with both habitats")
     replication = edge_replication(graphs, labels, kingdoms, graph_creator)
     replication.to_csv("cooccurrence_validation.csv", index=False)
+    write_latex_tables({"cooccurrence_validation": latex_replication(replication)})
     print(replication.round(3).to_string(index=False))
 
 
