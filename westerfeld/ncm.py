@@ -29,8 +29,10 @@ from _settings import (
 )
 from _utils import latex_table, panel_labels, write_latex_tables
 
-# NCM predictions of a genus, in the order of the figures and tables
+# NCM predictions of a genus, in the order of the figures and tables, and the
+# state of a genus not detected in a habitat
 PREDICTIONS = ["below", "neutral", "above"]
+STATES = [*PREDICTIONS, "undetected"]
 
 
 @dataclass
@@ -60,19 +62,30 @@ def custom_beta_cdf(p, N, m):
     """
     a = N * m * p
     b = N * m * (1.0 - p)
-    return sp.stats.beta.cdf(1.0, a, b) - sp.stats.beta.cdf(1.0 / N, a, b)
+    # Survival function instead of 1 - cdf for precision near 0 and 1
+    return sp.stats.beta.sf(1.0 / N, a, b)
 
 
-def wilson_confidence_interval(p, n, alpha=0.05):
+def binomial_prediction_interval(p, n, alpha=0.05):
     """
-    Wilson confidence interval for a binomial proportion p observed over n
-    samples.
+    Central 1 - alpha interval of the occurrence frequency observed in n
+    samples if each sample contains the taxon with probability p, i.e., the
+    binomial quantiles of the number of occupied samples divided by n.
     """
-    z = sp.stats.norm.ppf(1.0 - alpha / 2.0)
-    denominator = 1.0 + z**2 / n
-    center = (p + z**2 / (2.0 * n)) / denominator
-    half_width = (z / denominator) * np.sqrt(p * (1.0 - p) / n + z**2 / (4.0 * n**2))
-    return center - half_width, center + half_width
+    low, high = sp.stats.binom.interval(1.0 - alpha, n, p)
+    return low / n, high / n
+
+
+def predictions(result):
+    """
+    NCM prediction of each taxon of `result`: "below" or "above" if its
+    occurrence frequency lies outside the prediction interval, else "neutral".
+    """
+    return np.select(
+        [result.y < result.low_bound, result.y > result.high_bound],
+        ["below", "above"],
+        "neutral",
+    )
 
 
 def ncm(type_label, taxonomy, years=None, beneficials=None, crops=None):
@@ -161,7 +174,7 @@ def fit_ncm(type_label, label, df_abs):
     print("Computing confidence bounds...", end="")
     best_fit = ncm_result.best_fit
 
-    low_bound, high_bound = wilson_confidence_interval(best_fit, n_samples)
+    low_bound, high_bound = binomial_prediction_interval(best_fit, n_samples)
     print("DONE")
 
     return NCMResult(
@@ -186,13 +199,14 @@ def plot_ncm(result, ax):
     ax.set_ylim(-0.03, 1.03)
 
     x, y = result.x, result.y
-    ax.fill_between(x, result.low_bound, result.high_bound, color="0.88", lw=0)
+    ax.fill_between(
+        x, result.low_bound, result.high_bound, step="mid", color="0.88", lw=0
+    )
     ax.plot(x, result.best_fit, color="black", linewidth=0.8)
 
-    below = y < result.low_bound
-    above = y > result.high_bound
-    neutral = (y >= result.low_bound) & (y <= result.high_bound)
-    for prediction, mask in (("neutral", neutral), ("below", below), ("above", above)):
+    taxon_predictions = predictions(result)
+    for prediction in ("neutral", "below", "above"):
+        mask = taxon_predictions == prediction
         ax.scatter(
             x[mask], y[mask], s=2, color=PREDICTION_COLORS[prediction], linewidths=0
         )
@@ -242,7 +256,7 @@ def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.pdf"):
     fig.legend(
         handles=[
             Line2D([], [], color="black", linewidth=0.8, label="Prediction"),
-            Patch(color="0.88", label="95\\% confidence interval"),
+            Patch(color="0.88", label="95\\% prediction interval"),
             point("neutral", "Neutral"),
             point("below", "Below prediction"),
             point("above", "Above prediction"),
@@ -256,56 +270,21 @@ def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.pdf"):
 
 def taxa_bounds(result):
     """
-    Return taxa partitions as a single DataFrame.
-    The returned DataFrame contains columns:
-    `Taxa`, `Mean Relative Abundance`, `Occurrence Frequency`, `Prediction`, `Habitat`
+    NCM prediction (see `predictions`) of each taxon of `result` with its mean
+    relative abundance and occurrence frequency, as one DataFrame with the
+    columns `Taxa`, `Mean Relative Abundance`, `Occurrence Frequency`,
+    `Prediction`, `Habitat` and `Kingdom`.
     """
-    y = result.y
-    below_mask = y < result.low_bound
-    above_mask = y > result.high_bound
-    neutral_mask = (y >= result.low_bound) & (y <= result.high_bound)
-
-    taxa_below = result.taxa[below_mask]
-    taxa_above = result.taxa[above_mask]
-    taxa_neutral = result.taxa[neutral_mask]
-
-    habitat_code = HABITAT_LABELS.get(result.label, result.label)
-
-    df_below = pd.DataFrame(
+    return pd.DataFrame(
         {
-            "Taxa": taxa_below,
-            "Mean Relative Abundance": result.x[below_mask],
-            "Occurrence Frequency": result.y[below_mask],
-            "Prediction": "below",
-            "Habitat": habitat_code,
+            "Taxa": result.taxa,
+            "Mean Relative Abundance": result.x,
+            "Occurrence Frequency": result.y,
+            "Prediction": predictions(result),
+            "Habitat": HABITAT_LABELS.get(result.label, result.label),
             "Kingdom": result.type_label,
         }
     )
-
-    df_above = pd.DataFrame(
-        {
-            "Taxa": taxa_above,
-            "Mean Relative Abundance": result.x[above_mask],
-            "Occurrence Frequency": result.y[above_mask],
-            "Prediction": "above",
-            "Habitat": habitat_code,
-            "Kingdom": result.type_label,
-        }
-    )
-
-    df_neutral = pd.DataFrame(
-        {
-            "Taxa": taxa_neutral,
-            "Mean Relative Abundance": result.x[neutral_mask],
-            "Occurrence Frequency": result.y[neutral_mask],
-            "Prediction": "neutral",
-            "Habitat": habitat_code,
-            "Kingdom": result.type_label,
-        }
-    )
-
-    df = pd.concat([df_below, df_above, df_neutral], ignore_index=True)
-    return df
 
 
 def ncm_results(results):
@@ -366,6 +345,10 @@ def classify(row):
     fs = row["Prediction"]["FS"]
     rh = row["Prediction"]["RH"]
 
+    if fs == "undetected":
+        return "Only RH"
+    if rh == "undetected":
+        return "Only FS"
     if fs == rh:
         return f"Consistently {fs.capitalize()}"
     if (fs == "above" and rh == "below") or (fs == "below" and rh == "above"):
@@ -390,8 +373,8 @@ def build_category_splits(pivot):
 
 
 def build_prediction_contingency(pivot):
-    fs_pred = pivot["Prediction"]["FS"].fillna("neutral")
-    rh_pred = pivot["Prediction"]["RH"].fillna("neutral")
+    fs_pred = pivot["Prediction"]["FS"].fillna("undetected")
+    rh_pred = pivot["Prediction"]["RH"].fillna("undetected")
     contingency = pd.crosstab(
         fs_pred,
         rh_pred,
@@ -399,19 +382,17 @@ def build_prediction_contingency(pivot):
         colnames=["RH"],
         dropna=False,
     )
-    return contingency.reindex(index=PREDICTIONS, columns=PREDICTIONS, fill_value=0)
+    return contingency.reindex(index=STATES, columns=STATES, fill_value=0)
 
 
 def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
     """
-    Number of genera per NCM prediction in field soil (rows) and rhizosphere
-    (columns), one panel per kingdom. The shading is the share of the genera of
-    a field soil prediction (row) with each rhizosphere prediction, so the
-    kingdoms compare despite their different numbers of genera.
+    Number of genera per NCM prediction or "undetected" in field soil (rows)
+    and rhizosphere (columns), one panel per kingdom. The shading is the share
+    of the genera of a field soil state (row) with each rhizosphere state, so
+    the kingdoms compare despite their different numbers of genera.
     """
-    fig, axes = plt.subplots(
-        1, len(pivots), figsize=(FIGURE_WIDTH, 0.34 * FIGURE_WIDTH)
-    )
+    fig, axes = plt.subplots(1, len(pivots), figsize=(FIGURE_WIDTH, 0.4 * FIGURE_WIDTH))
     for ax, (type_label, pivot) in zip(axes, pivots.items()):
         counts = build_prediction_contingency(pivot).to_numpy()
         shares = counts / counts.sum(axis=1, keepdims=True)
@@ -425,8 +406,8 @@ def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
                 va="center",
                 color="white" if shares[row, column] > 0.5 else "black",
             )
-        ax.set_xticks(range(len(PREDICTIONS)), PREDICTIONS)
-        ax.set_yticks(range(len(PREDICTIONS)), PREDICTIONS)
+        ax.set_xticks(range(len(STATES)), STATES)
+        ax.set_yticks(range(len(STATES)), STATES)
         ax.tick_params(length=0)
         ax.spines[:].set_visible(False)
         ax.set_xlabel("Rhizosphere")
@@ -619,14 +600,8 @@ def main():
             )
             df_all = pd.merge(full, df_all, on=["Taxa", "Habitat"], how="left")
 
-            # fill defaults
-            df_all["Prediction"] = (
-                df_all["Prediction"]
-                .fillna("neutral")
-                .astype(str)
-                .str.strip()
-                .replace({"": "neutral"})
-            )
+            # A taxon without NCM result in a habitat was not detected there
+            df_all["Prediction"] = df_all["Prediction"].fillna("undetected")
             if "Mean Relative Abundance" in df_all.columns:
                 df_all["Mean Relative Abundance"] = df_all[
                     "Mean Relative Abundance"
