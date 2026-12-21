@@ -5,8 +5,22 @@ import pandas as pd
 from adjustText import adjust_text
 from matplotlib.lines import Line2D
 
-from _settings import SEED
-from _utils import _parse_node_kingdom, calc_iou, edge_kingdom_type
+from _settings import FIGURE_WIDTH, HABITAT_NAMES, KINGDOM_COLORS, SEED
+from _utils import (
+    _parse_node_kingdom,
+    calc_iou,
+    edge_kingdom_type,
+    italic,
+    panel_labels,
+)
+
+# Edges between genera of one kingdom take its color, fungal-bacterial edges
+# dark grey
+EDGE_COLORS = {
+    "Fungi-Fungi": KINGDOM_COLORS["Fungi"],
+    "Bacteria-Bacteria": KINGDOM_COLORS["Bacteria"],
+    "Fungi-Bacteria": "0.3",
+}
 
 
 ### (1) ###
@@ -69,19 +83,11 @@ def compare_graph_metrics(graphs: list[nx.Graph], labels: list[str]) -> pd.DataF
 
 ### (2) ###
 def _node_color(G: nx.Graph, node):
-    kind = _parse_node_kingdom(G, node)
-    return {
-        "Fungi": "#2E8B57",
-        "Bacteria": "#81BADB",
-    }.get(kind, "#7f7f7f")
+    return KINGDOM_COLORS.get(_parse_node_kingdom(G, node), "0.5")
 
 
 def _edge_color(edge_type: str):
-    return {
-        "Fungi-Fungi": "#2E8B57",
-        "Bacteria-Bacteria": "#81BADB",
-        "Fungi-Bacteria": "#882255",
-    }.get(edge_type, "#7f7f7f")
+    return EDGE_COLORS.get(edge_type, "0.5")
 
 
 ### (2) ###
@@ -286,296 +292,148 @@ def graph_edge_type_summary(G: nx.Graph, include_nodes: bool = False):
 
 
 ### (7) ###
+def _layout(G: nx.Graph):
+    """Seeded ForceAtlas2 layout. Strong gravity keeps small components close."""
+    return nx.forceatlas2_layout(
+        G, seed=SEED, max_iter=500, strong_gravity=True, gravity=0.5, scaling_ratio=2
+    )
+
+
+def _draw_network(ax, G: nx.Graph, pos, node_size, edge_width):
+    """Edges colored by kingdom pair and nodes by kingdom, without axes."""
+    for edge_type, color in EDGE_COLORS.items():
+        nx.draw_networkx_edges(
+            G,
+            pos,
+            edgelist=[e for e in G.edges if edge_kingdom_type(G, *e) == edge_type],
+            edge_color=color,
+            width=edge_width,
+            alpha=0.5,
+            ax=ax,
+        )
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        node_color=[_node_color(G, n) for n in G.nodes],
+        node_size=node_size,
+        edgecolors="white",
+        linewidths=0.3,
+        ax=ax,
+    )
+    ax.set_aspect("equal")
+    ax.set_anchor("N")
+    ax.set_axis_off()
+
+
+def _network_legend(fig):
+    def handle(**kwargs):
+        return Line2D([], [], **kwargs)
+
+    fig.legend(
+        handles=[
+            handle(marker="o", linestyle="none", color=color, label=kingdom)
+            for kingdom, color in KINGDOM_COLORS.items()
+        ]
+        + [
+            handle(color=color, label=edge_type.replace("-", "--"))
+            for edge_type, color in EDGE_COLORS.items()
+        ],
+        loc="outside lower center",
+        ncols=len(KINGDOM_COLORS) + len(EDGE_COLORS),
+    )
+
+
 def plot_diff_grid(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig4_graph_common_unique_edges.png",
-    figsize: tuple[float, float] = (16, 12),
-    node_size: int = 25,
-    edge_width: float = 0.75,
+    path: str = "Fig4_graph_common_unique_edges.pdf",
+    node_size: float = 6,
+    edge_width: float = 0.4,
 ):
+    """
+    Network of each habitat (rows): all edges, the edges only in this habitat,
+    and the edges of both (see `shared_edges`), with the node positions of the
+    full network in all three panels.
+    """
     if len(graphs) != 2:
         raise ValueError("Exactly 2 graphs are required.")
 
-    fig, axes = plt.subplots(3, 2, figsize=figsize)
-
-    edges_g1 = _canonical_edges(graphs[0])
-    edges_g2 = _canonical_edges(graphs[1])
-
-    # Shared = same pair and same sign; everything else is unique to its graph.
-    common_edges = set(shared_edges(graphs[0], graphs[1]))
-    unique_g1 = edges_g1 - common_edges
-    unique_g2 = edges_g2 - common_edges
-
-    if common_edges:
-        G_common_layout = _sorted_edge_subgraph(graphs[0], common_edges)
-        pos_common = nx.spring_layout(G_common_layout, seed=SEED, k=0.3)
-    else:
-        pos_common = {}
-
-    def draw_subplot(
-        ax, G, edges_to_draw, title, color_mode="common", use_fixed_pos=None
-    ):
-        ax.set_title(title)
-
-        if not edges_to_draw:
-            ax.text(
-                0.5, 0.5, "No edges", ha="center", va="center", transform=ax.transAxes
+    shared = set(shared_edges(graphs[0], graphs[1]))
+    fig, axes = plt.subplots(2, 3, figsize=(FIGURE_WIDTH, 0.74 * FIGURE_WIDTH))
+    for row_axes, G, label in zip(axes, graphs, labels):
+        edges = _canonical_edges(G)
+        pos = _layout(_sorted_edge_subgraph(G, edges))
+        xy = np.array(list(pos.values()))
+        margin = 0.04 * np.ptp(xy, axis=0)
+        panels = {"all": edges, "unique": edges - shared, "shared": shared}
+        for ax, (name, subset) in zip(row_axes, panels.items()):
+            H = _sorted_edge_subgraph(G, subset)
+            _draw_network(ax, H, pos, node_size, edge_width)
+            ax.set_xlim(xy[:, 0].min() - margin[0], xy[:, 0].max() + margin[0])
+            ax.set_ylim(xy[:, 1].min() - margin[1], xy[:, 1].max() + margin[1])
+            ax.set_title(
+                f"{HABITAT_NAMES[label]}: {name} edges\n"
+                f"{H.number_of_nodes()} nodes, {H.number_of_edges()} edges"
             )
-            ax.set_axis_off()
-            return
-
-        G_sub = _sorted_edge_subgraph(G, edges_to_draw)
-
-        current_pos = (
-            use_fixed_pos
-            if use_fixed_pos is not None
-            else nx.spring_layout(G_sub, seed=SEED, k=0.3)
-        )
-
-        if color_mode == "common":
-            for edge_type in sorted(
-                {edge_kingdom_type(G_sub, u, v) for u, v in G_sub.edges()}
-            ):
-                edges_of_type = [
-                    e
-                    for e in G_sub.edges()
-                    if edge_kingdom_type(G_sub, e[0], e[1]) == edge_type
-                ]
-                nx.draw_networkx_edges(
-                    G_sub,
-                    current_pos,
-                    edgelist=edges_of_type,
-                    edge_color=_edge_color(edge_type),
-                    width=edge_width,
-                    alpha=0.3,
-                    ax=ax,
-                )
-        else:
-            for edge_type in sorted(
-                {edge_kingdom_type(G_sub, u, v) for u, v in G_sub.edges()}
-            ):
-                edges_of_type = [
-                    e
-                    for e in G_sub.edges()
-                    if edge_kingdom_type(G_sub, e[0], e[1]) == edge_type
-                ]
-                nx.draw_networkx_edges(
-                    G_sub,
-                    current_pos,
-                    edgelist=edges_of_type,
-                    edge_color=_edge_color(edge_type),
-                    width=edge_width,
-                    alpha=0.3,
-                    ax=ax,
-                )
-
-        nx.draw_networkx_nodes(
-            G_sub,
-            current_pos,
-            nodelist=list(G_sub.nodes),
-            node_color=[_node_color(G_sub, n) for n in G_sub.nodes],
-            node_size=node_size,
-            edgecolors="#454545",
-            linewidths=0.5,
-            ax=ax,
-        )
-
-        ax.set_title(
-            f"{title}\n({G_sub.number_of_nodes()} Nodes, {G_sub.number_of_edges()} Edges)"
-        )
-        ax.set_axis_off()
-
-    # Zeile 1: all edges
-    draw_subplot(
-        axes[0, 0], graphs[0], edges_g1, f"{labels[0]} - All Edges", color_mode="common"
-    )
-    draw_subplot(
-        axes[0, 1], graphs[1], edges_g2, f"{labels[1]} - All Edges", color_mode="common"
-    )
-
-    # Zeile 2: Unique edges
-    draw_subplot(
-        axes[1, 0],
-        graphs[0],
-        unique_g1,
-        f"{labels[0]} - Unique Edges",
-        color_mode="unique",
-    )
-    draw_subplot(
-        axes[1, 1],
-        graphs[1],
-        unique_g2,
-        f"{labels[1]} - Unique Edges",
-        color_mode="unique",
-    )
-
-    # Zeile 3: Common edges
-    draw_subplot(
-        axes[2, 0],
-        graphs[0],
-        common_edges,
-        f"{labels[0]} - Common Edges",
-        color_mode="common",
-        use_fixed_pos=pos_common,
-    )
-    draw_subplot(
-        axes[2, 1],
-        graphs[1],
-        common_edges,
-        f"{labels[1]} - Common Edges",
-        color_mode="common",
-        use_fixed_pos=pos_common,
-    )
-
-    legend_handles = [
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            markerfacecolor="#2E8B57",
-            markersize=10,
-            label="Fungi",
-            markeredgecolor="#454545",
-            markeredgewidth=0.5,
-        ),
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            markerfacecolor="#81BADB",
-            markersize=10,
-            label="Bacteria",
-            markeredgecolor="#454545",
-            markeredgewidth=0.5,
-        ),
-        Line2D([0], [0], color="#2E8B57", linewidth=2, label="Fungi-Fungi", alpha=0.3),
-        Line2D(
-            [0], [0], color="#81BADB", linewidth=2, label="Bacteria-Bacteria", alpha=0.3
-        ),
-        Line2D(
-            [0], [0], color="#882255", linewidth=2, label="Fungi-Bacteria", alpha=0.3
-        ),
-    ]
-    fig.legend(handles=legend_handles, loc="upper center", ncol=3, frameon=False)
-
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
-    fig.savefig(path, dpi=300, bbox_inches="tight")
+    panel_labels(axes)
+    _network_legend(fig)
+    fig.savefig(path)
     plt.close(fig)
-
-    print(f"Diff-Grid saved to {path}")
     return path
 
 
 def plot_common_only_detailed(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig5_graph_common_only.png",
-    figsize: tuple[float, float] = (16, 10),
-    node_size: int = 200,
-    edge_width: float = 1.5,
+    path: str = "Fig5_graph_common_only.pdf",
+    node_size: float = 30,
+    edge_width: float = 0.8,
 ):
+    """Edges of both networks (see `shared_edges`) by kingdom pair, with genus names."""
     if len(graphs) != 2:
         raise ValueError("Exactly 2 graphs required.")
 
     common_edges = shared_edges(graphs[0], graphs[1])
-
     if not common_edges:
         print("No common edges found.")
         return
 
     G_common = _sorted_edge_subgraph(graphs[0], common_edges)
-
-    from matplotlib import gridspec
-
-    edges_by_type = {
-        e_type: [
-            e for e in G_common.edges() if edge_kingdom_type(G_common, *e) == e_type
-        ]
-        for e_type in ("Fungi-Fungi", "Fungi-Bacteria", "Bacteria-Bacteria")
+    # One panel per kingdom pair with shared edges, as wide as its network
+    panels = {
+        edge_type: _sorted_edge_subgraph(
+            G_common,
+            [e for e in G_common.edges if edge_kingdom_type(G_common, *e) == edge_type],
+        )
+        for edge_type in EDGE_COLORS
     }
-    # Only edge types with shared edges get a panel: the fungal ones side by
-    # side on top, the bacterial one below across the full width (1.5x as high).
-    top = [
-        e_type for e_type in ("Fungi-Fungi", "Fungi-Bacteria") if edges_by_type[e_type]
-    ]
-    height_ratios = ([1] if top else []) + (
-        [1.5] if edges_by_type["Bacteria-Bacteria"] else []
+    panels = {edge_type: H for edge_type, H in panels.items() if H.number_of_edges()}
+    fig, axes = plt.subplots(
+        1,
+        len(panels),
+        figsize=(FIGURE_WIDTH, 0.6 * FIGURE_WIDTH),
+        width_ratios=[np.sqrt(H.number_of_nodes()) for H in panels.values()],
+        squeeze=False,
     )
-
-    fig = plt.figure(figsize=figsize)
-    gs = gridspec.GridSpec(
-        len(height_ratios), max(len(top), 1), height_ratios=height_ratios
-    )
-    plot_config = [
-        (fig.add_subplot(gs[0, column]), e_type) for column, e_type in enumerate(top)
-    ]
-    if edges_by_type["Bacteria-Bacteria"]:
-        plot_config.append((fig.add_subplot(gs[-1, :]), "Bacteria-Bacteria"))
-
-    for ax, e_type in plot_config:
-        G_sub = _sorted_edge_subgraph(G_common, edges_by_type[e_type])
-        pos = nx.spring_layout(G_sub, seed=SEED, k=2.0)
-
-        nx.draw_networkx_edges(
-            G_sub,
-            pos,
-            edge_color=_edge_color(e_type),
-            width=edge_width,
-            alpha=0.5,
-            ax=ax,
-        )
-
-        nx.draw_networkx_nodes(
-            G_sub,
-            pos,
-            node_color=[_node_color(G_sub, n) for n in G_sub.nodes],
-            node_size=node_size,
-            edgecolors="#454545",
-            linewidths=0.5,
-            ax=ax,
-        )
-
-        # --- LABEL LOGIK ---
-        texts = []  # Liste für adjust_text
-
-        if e_type == "Bacteria-Bacteria":
-            # Gefilterte Labels für Bakterien
-            for n in G_sub.nodes():
-                name = n.split(":")[-1]
-                if "_gen" not in name:
-                    # Text erstellen und zur Liste hinzufügen
-                    txt = ax.text(pos[n][0], pos[n][1], name, fontsize=9)
-                    texts.append(txt)
-        else:
-            # Alle Labels für Pilze
-            labels_dict = {n: n.split(":")[-1] for n in G_sub.nodes()}
-            nx.draw_networkx_labels(G_sub, pos, labels=labels_dict, font_size=9, ax=ax)
-
-        # --- adjust_text nur für Bakterien ---
-        if texts:
-            adjust_text(
-                texts,
-                arrowprops={"arrowstyle": "-", "color": "gray", "lw": 0.5},
-                autoalign="xy",
-                force_text=(0.1, 0.2),
-                lim=100,
-            )
-
+    for ax, (edge_type, H) in zip(axes[0], panels.items()):
+        pos = _layout(H)
+        _draw_network(ax, H, pos, node_size, edge_width)
+        first, second = edge_type.split("-")
         ax.set_title(
-            f"{e_type}\n({G_sub.number_of_nodes()} Nodes, {G_sub.number_of_edges()} Edges)"
+            f"{first}--{second.lower()}\n"
+            f"{H.number_of_nodes()} nodes, {H.number_of_edges()} "
+            + ("edge" if H.number_of_edges() == 1 else "edges")
         )
-        ax.axis("off")
-
-    fig.suptitle(f"Common Edges: {labels[0]} & {labels[1]}", fontsize=16)
-
-    plt.tight_layout()
-    plt.savefig(path, dpi=300, bbox_inches="tight")
-    plt.close()
-
-    print(f"Detailed Common-Only Plot saved to {path}")
+        texts = [
+            ax.text(*pos[node], italic(node.split(":")[-1]), fontsize=6)
+            for node in H.nodes
+        ]
+        adjust_text(
+            texts, ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.4}
+        )
+    panel_labels(axes)
+    fig.savefig(path)
+    plt.close(fig)
     return path
 
 

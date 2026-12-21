@@ -21,17 +21,20 @@ from _preparation import (
     relative_abundances,
 )
 from _settings import (
-    CROP_LABELS,
     CROPS,
+    FIGURE_STYLE,
+    FIGURE_WIDTH,
     HABITAT_COLORS,
     HABITAT_LABELS,
+    HABITAT_NAMES,
     HABITATS,
+    KINGDOM_COLORS,
     KINGDOMS,
     SEED,
     TAXONOMY,
     YEARS,
 )
-from _utils import latex_table, write_latex_tables
+from _utils import latex_table, panel_labels, write_latex_tables
 
 # Bray-Curtis is the standard dissimilarity for (relative) abundance data, so
 # ordination runs on relative abundances directly -- no mCLR. A non-Euclidean
@@ -212,84 +215,45 @@ def ordination(type_label, df_relative, perplexity):
     )
 
 
-def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.png"):
+def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.pdf"):
     """
-    Plot KL divergence and trustworthiness against perplexity for multiple type labels.
-    `scans` is a dictionary: {'Bacteria': scan_df, 'Fungi': scan_df}
+    Plot trustworthiness and KL divergence against perplexity, one column per
+    kingdom (`scans`: {kingdom: scan}). The dotted line marks the perplexity
+    with the highest trustworthiness, which the ordination uses.
     """
-    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
-
-    labels = ["A", "C", "B", "D"]
-    label_idx = 0
-
-    for col_idx, (type_label, scan) in enumerate(scans.items()):
-        max_trust_idx = scan["trustworthiness"].idxmax()
-        max_trust_val = scan["trustworthiness"].max()
-
-        kl_at_max_trust = scan.loc[max_trust_idx, "kl_divergence"]
-
-        axes[0, col_idx].plot(scan.index, scan["trustworthiness"])
-        axes[0, col_idx].set_title(f"{type_label}: Trustworthiness")
-        axes[0, col_idx].set_ylabel("trustworthiness")
-        axes[0, col_idx].grid(True)
-
-        axes[0, col_idx].scatter(
-            max_trust_idx, max_trust_val, color="red", s=100, zorder=5, label="Maximum"
-        )
-        axes[0, col_idx].legend()
-
-        axes[1, col_idx].plot(scan.index, scan["kl_divergence"])
-        axes[1, col_idx].set_title(f"{type_label}: KL Divergence")
-        axes[1, col_idx].set_xlabel("perplexity")
-        axes[1, col_idx].set_ylabel(r"$D_{KL}$")
-        axes[1, col_idx].grid(True)
-
-        axes[1, col_idx].scatter(
-            max_trust_idx,
-            kl_at_max_trust,
-            color="red",
-            s=100,
-            zorder=5,
-            label="Selected Perplexity",
-        )
-        axes[1, col_idx].legend()
-
-        axes[0, col_idx].text(
-            0.05,
-            0.95,
-            labels[label_idx],
-            transform=axes[0, col_idx].transAxes,
-            fontsize=16,
-            fontweight="bold",
-            va="top",
-        )
-        label_idx += 1
-
-        axes[1, col_idx].text(
-            0.05,
-            0.95,
-            labels[label_idx],
-            transform=axes[1, col_idx].transAxes,
-            fontsize=16,
-            fontweight="bold",
-            va="top",
-        )
-        label_idx += 1
-
-    fig.tight_layout()
+    fig, axes = plt.subplots(
+        2, len(scans), figsize=(FIGURE_WIDTH, 0.55 * FIGURE_WIDTH), sharex=True
+    )
+    for column, (type_label, scan) in enumerate(scans.items()):
+        for ax, metric in zip(axes[:, column], ("trustworthiness", "kl_divergence")):
+            ax.plot(
+                scan.index,
+                scan[metric],
+                color=KINGDOM_COLORS[type_label],
+                marker="o",
+                markersize=2.5,
+            )
+            ax.axvline(scan["trustworthiness"].idxmax(), color="0.4", linestyle=":")
+        axes[0, column].set_title(type_label)
+        axes[1, column].set_xlabel("Perplexity")
+    axes[0, 0].set_ylabel("Trustworthiness")
+    axes[1, 0].set_ylabel(r"$D_\mathrm{KL}$")
+    panel_labels(axes)
     fig.savefig(path)
     return fig
 
 
 def plot_ordination_multi(
-    results, stats, color_by, marker_by=None, path="Fig1_ordination_combined.png"
+    results, stats, color_by, marker_by=None, path="Fig1_ordination_combined.pdf"
 ):
     """
     Scatter the t-SNE embedding for multiple type labels side by side.
     `results` is a dictionary: {'Bacteria': result_obj, 'Fungi': result_obj}
     `stats` is a dictionary: {'Bacteria': (permanova_res, permdisp_res), ...}
     """
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    fig, axes = plt.subplots(
+        1, len(results), figsize=(FIGURE_WIDTH, 0.46 * FIGURE_WIDTH)
+    )
 
     # One color per `color_by` and one marker per `marker_by` category, used for
     # both the points and the legend.
@@ -313,7 +277,9 @@ def plot_ordination_multi(
         if marker_by is None
         else {m: markers[i % len(markers)] for i, m in enumerate(categories(marker_by))}
     )
-    abbreviations = {**HABITAT_LABELS, **CROP_LABELS}
+
+    def p_value(p):
+        return "$p < 0.001$" if p < 0.001 else f"$p = {p:.3f}$"
 
     for ax, (type_label, result) in zip(axes, results.items()):
         x = result.embedding["x"].to_numpy()
@@ -321,34 +287,12 @@ def plot_ordination_multi(
         color_values = result.embedding.index.get_level_values(color_by)
 
         perm_res, disp_res = stats[type_label]
-        p_val_perm = perm_res["p-value"]
-        r2_perm = permanova_r2(perm_res)
-        p_val_disp = disp_res["p-value"]
-
-        perm_str = "p < 0.001" if p_val_perm < 0.001 else f"p = {p_val_perm:.3f}"
-        disp_str = "p < 0.001" if p_val_disp < 0.001 else f"p = {p_val_disp:.3f}"
-
-        stat_text = (
-            f"PERMANOVA: $R^2$ = {r2_perm:.2f}, {perm_str}\nPERMDISP:  {disp_str}"
-        )
-
-        ax.set_title(
-            f"{type_label}\n"
-            f"(n={len(x)}, perplexity={result.perplexity}, $D_{{KL}}$={result.kl_divergence:.4f}, trust={result.trustworthiness:.4f})"
-        )
+        ax.set_title(f"{type_label} ($n = {len(x)}$, perplexity ${result.perplexity}$)")
         ax.set_xlabel("t-SNE 1")
         ax.set_ylabel("t-SNE 2")
-
-        ax.text(
-            0.02,
-            0.98,
-            stat_text,
-            transform=ax.transAxes,
-            fontsize=10,
-            verticalalignment="top",
-            color="black",
-            bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.8},
-        )
+        # t-SNE coordinates have no units
+        ax.set_xticks([])
+        ax.set_yticks([])
 
         marker_values = (
             None
@@ -360,50 +304,59 @@ def plot_ordination_multi(
                 mask = color_values == color_category
                 if marker_values is not None:
                     mask &= marker_values == marker_category
-                ax.scatter(x[mask], y[mask], marker=marker, color=color)
+                ax.scatter(
+                    x[mask],
+                    y[mask],
+                    s=14,
+                    marker=marker,
+                    color=color,
+                    edgecolors="white",
+                    linewidths=0.3,
+                )
+
+        # The statistics as a legend without handles, placed where no points are
+        ax.legend(
+            [Line2D([], [], linestyle="none")] * 2,
+            [
+                f"PERMANOVA: $R^2 = {permanova_r2(perm_res):.2f}$, "
+                + p_value(perm_res["p-value"]),
+                f"PERMDISP: {p_value(disp_res['p-value'])}",
+            ],
+            loc="best",
+            handlelength=0,
+            handletextpad=0,
+        )
 
     def header(text):
+        return Line2D([], [], linestyle="none", label=f"{text}:")
+
+    def handle(marker, color, category):
         return Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            label=text,
-            markerfacecolor="none",
-            markersize=0,
+            [],
+            [],
+            marker=marker,
+            color=color,
+            linestyle="none",
+            markersize=4,
+            label=HABITAT_NAMES.get(category, category),
         )
 
     legend_elements = [header(color_by)] + [
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            color="w",
-            markerfacecolor=color,
-            markersize=10,
-            label=abbreviations.get(category, category),
-        )
-        for category, color in color_map.items()
+        handle("o", color, category) for category, color in color_map.items()
     ]
     if marker_map:
         legend_elements += [header(marker_by)] + [
-            Line2D(
-                [0],
-                [0],
-                marker=marker,
-                color="black",
-                markerfacecolor="black",
-                markersize=10,
-                linestyle="none",
-                label=abbreviations.get(category, category),
-            )
-            for category, marker in marker_map.items()
+            handle(marker, "black", category) for category, marker in marker_map.items()
         ]
-
-    fig.legend(handles=legend_elements, loc="center left", bbox_to_anchor=(1.0, 0.5))
-
-    fig.tight_layout()
-    fig.savefig(path, bbox_inches="tight")
+    fig.legend(
+        handles=legend_elements,
+        loc="outside lower center",
+        ncols=len(legend_elements),
+        handletextpad=0.3,
+        columnspacing=1.2,
+    )
+    panel_labels(axes)
+    fig.savefig(path)
     return fig
 
 
@@ -411,6 +364,8 @@ def main():
     print("--------------")
     print("| ORDINATION |")
     print("--------------")
+
+    plt.rcParams.update(FIGURE_STYLE)
 
     # Prepare (and rarefy) once per kingdom; scan, map and statistics all use
     # these same relative abundances.
@@ -435,7 +390,7 @@ def main():
         scan = scan_perplexity(prepared[type_label])
         all_scans[type_label] = scan
 
-    plot_perplexity_scan_multi(all_scans, path="FigS1_perplexity_combined.png")
+    plot_perplexity_scan_multi(all_scans)
 
     optimal_perplexities = {}
     for type_label, scan in all_scans.items():
@@ -461,9 +416,7 @@ def main():
             permdisp(prepared[type_label], "Habitat", test="centroid"),
         )
 
-    plot_ordination_multi(
-        all_results, all_stats, "Habitat", "Crop", path="Fig1_ordination_combined.png"
-    )
+    plot_ordination_multi(all_results, all_stats, "Habitat", "Crop")
 
     # Validation: habitat effect in every group with both habitats, with all
     # samples rarefied together as in the machine-learning analyses.

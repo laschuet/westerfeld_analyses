@@ -1,10 +1,13 @@
+import string
+
 import networkx as nx
 import numpy as np
 import pandas as pd
 import shap
 from scipy.stats import spearmanr
 
-# Characters with a special meaning in LaTeX text that table cells may contain
+# Characters with a special meaning in LaTeX text that table cells and figure
+# labels may contain
 LATEX_SPECIAL = str.maketrans({"_": r"\_", "&": r"\&", "%": r"\%", "#": r"\#"})
 
 
@@ -19,12 +22,12 @@ def latex_table(blocks, formats):
     def cell(column, value):
         if column in formats:
             return formats[column].format(value)
-        return str(value).translate(LATEX_SPECIAL)
+        return tex(value)
 
     lines = [
         rf"\begin{{tabular}}{{{alignment}}}",
         r"\toprule",
-        row(column.translate(LATEX_SPECIAL) for column in columns),
+        row(tex(column) for column in columns),
         r"\midrule",
     ]
     for index, block in enumerate(blocks):
@@ -34,6 +37,19 @@ def latex_table(blocks, formats):
             lines.append(row(cell(column, record[column]) for column in columns))
     lines += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(lines) + "\n"
+
+
+def tex(text):
+    return str(text).translate(LATEX_SPECIAL)
+
+
+def italic(text):
+    return rf"\textit{{{tex(text)}}}"
+
+
+def panel_labels(axes):
+    for letter, ax in zip(string.ascii_uppercase, np.ravel(axes)):
+        ax.set_title(rf"\textbf{{{letter}}}", loc="left")
 
 
 def write_latex_tables(tables):

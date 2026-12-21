@@ -14,7 +14,9 @@ rhizosphere of the long-term field experiment Westerfeld (Bernburg, Germany).
    ```
    uv sync
    ```
-3. Download the [dataset](https://doi.org/10.20387/bonares-w669-gdsd) from the
+3. Install LaTeX with the `cm-super` fonts (e.g., MacTeX or TeX Live), which
+   typesets the text of the figures.
+4. Download the [dataset](https://doi.org/10.20387/bonares-w669-gdsd) from the
    BonaRes Repository and put its CSV files into the directory that contains
    this repository, i.e., next to the repository folder.
 
@@ -35,8 +37,9 @@ The results are written to the current directory.
 | `recruitment.py` | Rhizosphere recruitment from the field soil | `FigML3_*`, `recruitment.xlsx` |
 
 `ordination.py`, `ncm.py`, and `cooccurrence.py` also validate their results in
-other crops and years (`*_validation.*`). The tables of the paper are written as
-LaTeX (`*.tex`). Settings shared by all analyses are in `westerfeld/_settings.py`.
+other crops and years (`*_validation.*`). The figures of the paper are written
+as PDF and its tables as LaTeX (`*.tex`). Settings shared by all analyses are in
+`westerfeld/_settings.py`.
 
 ## License
 

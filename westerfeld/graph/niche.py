@@ -5,8 +5,8 @@ import pandas as pd
 from adjustText import adjust_text
 from matplotlib.lines import Line2D
 
-from _settings import SEED
-from _utils import edge_kingdom_type
+from _settings import FIGURE_WIDTH, HABITAT_NAMES, PREDICTION_COLORS, SEED
+from _utils import edge_kingdom_type, panel_labels
 from graph.comparison import _edge_color, _node_color, shared_edges
 from ncm import taxa_bounds
 
@@ -206,123 +206,67 @@ def extract_niche_data(graphs, labels):
 def plot_occurrence_vs_abundance_grid(
     graphs,
     labels,
-    path="FigS2_occurrence_vs_abundance.png",
-    figsize=(14, 7),
+    path="FigS2_occurrence_vs_abundance.pdf",
 ):
     """
-    Plots Occurrence Frequency vs. Mean Relative Abundance for each habitat.
+    Occurrence frequency against mean relative abundance of the network genera
+    of each habitat, colored by niche (NCM prediction) and shaped by kingdom.
     """
     df = extract_niche_data(graphs, labels)
-
-    fig, axes = plt.subplots(1, len(graphs), figsize=figsize)
-    if len(graphs) == 1:
-        axes = [axes]
-
-    color_map = {
-        "Generalist": "#2422b8",
-        "Specialist": "#d62728",
-        "None": "#7f7f7f",
+    niches = {
+        "None": ("Neutral", PREDICTION_COLORS["neutral"]),
+        "Generalist": ("Generalist (above prediction)", PREDICTION_COLORS["above"]),
+        "Specialist": ("Specialist (below prediction)", PREDICTION_COLORS["below"]),
     }
+    markers = {"Fungi": "o", "Bacteria": "^"}
 
-    marker_map = {"Fungi": "o", "Bacteria": "^"}
-
-    unique_kingdoms = df["Kingdom"].unique()
-
-    niche_values = df["Niche_Class"].dropna()
-    unique_classes = set()
-    for val in niche_values:
-        unique_classes.add(str(val) if val is not None else "None")
-    # Fixed order (that of `color_map`) so the legend is the same in every run
-    unique_classes = [niche for niche in color_map if niche in unique_classes]
-
-    for ax, label in zip(axes, labels):
+    fig, axes = plt.subplots(
+        1,
+        len(graphs),
+        figsize=(FIGURE_WIDTH, 0.42 * FIGURE_WIDTH),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    for ax, label in zip(axes[0], labels):
         df_habitat = df[df["Habitat"] == label]
-
-        for kingdom in unique_kingdoms:
-            for niche_class in unique_classes:
-                # ✅ Konvertiere niche_class zu String
-                niche_class_str = (
-                    str(niche_class) if niche_class is not None else "None"
-                )
-
+        for niche, (_, color) in niches.items():
+            for kingdom, marker in markers.items():
                 subset = df_habitat[
-                    (df_habitat["Kingdom"] == kingdom)
-                    & (df_habitat["Niche_Class"].astype(str) == niche_class_str)
+                    (df_habitat["Niche_Class"] == niche)
+                    & (df_habitat["Kingdom"] == kingdom)
                 ]
+                ax.scatter(
+                    subset["Mean_Relative_Abundance"],
+                    subset["Occurrence_Frequency"],
+                    s=14,
+                    marker=marker,
+                    color=color,
+                    edgecolors="white",
+                    linewidths=0.3,
+                )
+        ax.set_xscale("log")
+        ax.set_xlabel("Mean relative abundance")
+        ax.set_title(HABITAT_NAMES[label])
+    axes[0, 0].set_ylabel("Occurrence frequency")
+    panel_labels(axes)
 
-                if not subset.empty:
-                    ax.scatter(
-                        subset["Log_Mean_Abundance"],
-                        subset["Occurrence_Frequency"],  # ← Geändert von Niche_Breadth
-                        c=color_map.get(niche_class_str, "#7f7f7f"),
-                        marker=marker_map[kingdom],
-                        label=f"{kingdom} {niche_class_str}" if ax == axes[0] else "",
-                        alpha=0.7,
-                        edgecolors="black",
-                        linewidth=0.5,
-                        s=50,
-                    )
-
-        ax.set_xlabel("Log10(Mean Relative Abundance)")
-        ax.set_ylabel("Occurrence Frequency")  # ← Geändert von Niche Breadth
-        ax.set_title(label)
-        ax.grid(True, linestyle="--", alpha=0.5)
-
-    # Legenden erstellen
-    legend_marker = []
-    for kingdom in unique_kingdoms:
-        mk = marker_map.get(kingdom, "o")
-        legend_marker.append(
-            Line2D(
-                [0],
-                [0],
-                marker=mk,
-                color="w",
-                markerfacecolor="gray",
-                markersize=10,
-                label=kingdom,
-                markeredgecolor="black",
-            )
-        )
-
-    legend_color = []
-    for n_class in unique_classes:
-        # None-Objekt zu String konvertieren für sicheren Vergleich
-        n_class_str = str(n_class) if n_class is not None else "None"
-        col = color_map.get(n_class_str, "gray")
-        label_text = "Neutral" if n_class_str == "None" else n_class_str
-        legend_color.append(
-            Line2D(
-                [0],
-                [0],
-                marker="o",
-                color="w",
-                markerfacecolor=col,
-                markersize=10,
-                label=label_text,
-            )
+    def handle(marker, color, label, **kwargs):
+        return Line2D(
+            [], [], marker=marker, color=color, linestyle="none", label=label, **kwargs
         )
 
     fig.legend(
-        handles=legend_marker,
-        loc="upper center",
-        bbox_to_anchor=(0.5, 1.05),
-        ncol=2,
-        frameon=False,
-        title="Kingdom",
+        handles=[handle("o", color, name) for name, color in niches.values()]
+        + [
+            handle(marker, "0.2", kingdom, markerfacecolor="none")
+            for kingdom, marker in markers.items()
+        ],
+        loc="outside lower center",
+        ncols=len(niches) + len(markers),
     )
-    fig.legend(
-        handles=legend_color,
-        loc="upper center",
-        bbox_to_anchor=(0.5, 1.12),
-        ncol=3,
-        frameon=False,
-        title="Classification",
-    )
-
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
-    fig.savefig(path, dpi=300, bbox_inches="tight")
-    plt.close()
+    fig.savefig(path)
+    plt.close(fig)
     return path
 
 

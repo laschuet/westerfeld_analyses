@@ -36,12 +36,51 @@ MIN_PREVALENCE = 0.5
 # per habitat are left out of the machine-learning analyses and validations
 MIN_GROUP_SIZE = 8
 
-# Settings for figures and tables
-HABITAT_COLORS = {"Field_Soil": "#FF8C00", "Rhizosphere": "#2E8B57"}
+# Settings for figures and tables. Colors are from the colorblind-safe palette
+# of Okabe and Ito (https://jfly.uni-koeln.de/color/), one meaning per color.
+HABITAT_COLORS = {"Field_Soil": "#E69F00", "Rhizosphere": "#009E73"}
+KINGDOM_COLORS = {"Fungi": "#CC79A7", "Bacteria": "#0072B2"}
+# NCM prediction of a genus. Genera above it are generalists, those below it
+# specialists (see `graph.niche`)
+PREDICTION_COLORS = {"below": "#D55E00", "neutral": "0.45", "above": "#56B4E9"}
 HABITAT_LABELS = {"Field_Soil": "FS", "Rhizosphere": "RH"}
+HABITAT_NAMES = {"Field_Soil": "Field soil", "Rhizosphere": "Rhizosphere"}
 CROP_LABELS = {
     "Winter wheat 1": "WW1",
     "Winter wheat 2": "WW2",
     "Winter rapeseed": "WR",
     "Grain maize": "GM",
+}
+# Figures are drawn at their printed size: the text width of the journals in
+# question (Springer: 174 mm; Elsevier and BMC: 170--190 mm)
+FIGURE_WIDTH = 174 / 25.4
+FIGURE_STYLE = {
+    "text.usetex": True,
+    "font.family": "serif",
+    "font.size": 8,
+    "axes.titlesize": 8,
+    "axes.labelsize": 8,
+    "xtick.labelsize": 7,
+    "ytick.labelsize": 7,
+    "legend.fontsize": 7,
+    "legend.frameon": False,
+    "axes.linewidth": 0.6,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "xtick.major.width": 0.6,
+    "ytick.major.width": 0.6,
+    "xtick.minor.width": 0.4,
+    "ytick.minor.width": 0.4,
+    "xtick.major.size": 3,
+    "ytick.major.size": 3,
+    "xtick.minor.size": 1.5,
+    "ytick.minor.size": 1.5,
+    "lines.linewidth": 1,
+    "patch.linewidth": 0.6,
+    "boxplot.boxprops.linewidth": 0.6,
+    "boxplot.whiskerprops.linewidth": 0.6,
+    "boxplot.capprops.linewidth": 0.6,
+    "boxplot.medianprops.linewidth": 0.8,
+    "figure.constrained_layout.use": True,
+    "savefig.dpi": 600,
 }

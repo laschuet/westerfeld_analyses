@@ -5,6 +5,9 @@ import numpy as np
 import pandas as pd
 import scipy as sp
 from lmfit import Model, Parameters
+from matplotlib.colors import ListedColormap
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from _preparation import (
     common_preparation,
@@ -14,13 +17,20 @@ from _preparation import (
 )
 from _settings import (
     CROPS,
+    FIGURE_STYLE,
+    FIGURE_WIDTH,
     HABITAT_LABELS,
+    HABITAT_NAMES,
     HABITATS,
     KINGDOMS,
+    PREDICTION_COLORS,
     TAXONOMY,
     YEARS,
 )
-from _utils import latex_table, write_latex_tables
+from _utils import latex_table, panel_labels, write_latex_tables
+
+# NCM predictions of a genus, in the order of the figures and tables
+PREDICTIONS = ["below", "neutral", "above"]
 
 
 @dataclass
@@ -172,146 +182,75 @@ def fit_ncm(type_label, label, df_abs):
 
 def plot_ncm(result, ax):
     """Draw a single NCM panel onto `ax`"""
-    ax.set_title(f"{result.label} ($R^2 = {result.rsquared:.4f}$)")
     ax.set_xscale("log")
-    ax.set_ylim(0, 1)
+    ax.set_ylim(-0.03, 1.03)
 
     x, y = result.x, result.y
-    ax.plot(x, result.best_fit, color="#4169E1", linewidth=1)
-
-    ax.plot(x, result.low_bound, color="#B0C4DE", linewidth=1, linestyle="--")
-    ax.plot(x, result.high_bound, color="#B0C4DE", linewidth=1, linestyle="--")
-    ax.fill_between(x, result.low_bound, result.high_bound, color="#B5BABB")
+    ax.fill_between(x, result.low_bound, result.high_bound, color="0.88", lw=0)
+    ax.plot(x, result.best_fit, color="black", linewidth=0.8)
 
     below = y < result.low_bound
     above = y > result.high_bound
     neutral = (y >= result.low_bound) & (y <= result.high_bound)
-    ax.scatter(x[below], y[below], color="#FF8C00", s=1, label="Below prediction")
-    ax.scatter(x[above], y[above], color="#228B22", s=1, label="Above prediction")
-    ax.scatter(x[neutral], y[neutral], color="#696969", s=1)
-
+    for prediction, mask in (("neutral", neutral), ("below", below), ("above", above)):
+        ax.scatter(
+            x[mask], y[mask], s=2, color=PREDICTION_COLORS[prediction], linewidths=0
+        )
+    ax.text(
+        0.97,
+        0.05,
+        f"$R^2 = {result.rsquared:.4f}$, $m = {result.m:.3f}$",
+        transform=ax.transAxes,
+        ha="right",
+    )
     return ax
 
 
-def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.png"):
-    """
-    Creates a 2x2 plot grid for Fungi and Bacteria.
-    Top: Fungi, Bottom: Bacteria.
-    Left: Field Soil, Right: Rhizosphere.
-    """
-
-    types_order = ["Fungi", "Bacteria"]
-    habitats_order = ["Field_Soil", "Rhizosphere"]
-
+def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.pdf"):
+    """NCM fits of each kingdom (rows) and habitat (columns)"""
     fig, axs = plt.subplots(
-        2,
-        2,
-        figsize=(12, 10),
+        len(KINGDOMS),
+        len(HABITATS),
+        figsize=(FIGURE_WIDTH, 0.68 * FIGURE_WIDTH),
         sharex=True,
         sharey=True,
-        layout="constrained",
     )
+    for row, type_label in enumerate(KINGDOMS):
+        for column, habitat in enumerate(HABITATS):
+            ax = axs[row, column]
+            plot_ncm(
+                next(r for r in results_nested[type_label] if r.label == habitat), ax
+            )
+            ax.set_title(f"{type_label}, {HABITAT_NAMES[habitat].lower()}")
+    for ax in axs[:, 0]:
+        ax.set_ylabel("Occurrence frequency")
+    for ax in axs[-1, :]:
+        ax.set_xlabel("Mean relative abundance")
+    panel_labels(axs)
 
-    panel_labels = ["A", "B", "C", "D"]
-
-    label_idx = 0
-    for row_idx, type_label in enumerate(types_order):
-        results = results_nested.get(type_label, [])
-        for col_idx, habitat_label in enumerate(habitats_order):
-            res = next((r for r in results if r.label == habitat_label), None)
-
-            ax = axs[row_idx, col_idx]
-
-            if res:
-                plot_ncm(res, ax=ax)
-                ax.set_title("")  # No titel
-
-                # Panel Label (A, B, C, D) in the top left corner
-                ax.text(
-                    0.02,
-                    0.98,
-                    panel_labels[label_idx],
-                    transform=ax.transAxes,
-                    fontsize=14,
-                    fontweight="bold",
-                    verticalalignment="top",
-                    bbox={
-                        "boxstyle": "round,pad=0.3",
-                        "facecolor": "white",
-                        "edgecolor": "none",
-                        "alpha": 0.8,
-                    },
-                )
-
-                # R^2 value positioned slightly below the panel label
-                text_str = f"$R^2 = {res.rsquared:.4f}$"
-                ax.text(
-                    0.05,
-                    0.88,
-                    text_str,
-                    transform=ax.transAxes,
-                    fontsize=10,
-                    verticalalignment="top",
-                    bbox={
-                        "boxstyle": "round",
-                        "facecolor": "white",
-                        "alpha": 0.8,
-                        "edgecolor": "none",
-                    },
-                )
-
-                # Y-axis-Label only left
-                if col_idx == 0:
-                    ax.set_ylabel("Occurrence frequency")
-                else:
-                    ax.set_ylabel("")
-
-                # X-axis-Label only below
-                if row_idx == 1:
-                    ax.set_xlabel("log(Mean relative abundance)")
-                else:
-                    ax.set_xlabel("")
-            else:
-                ax.text(0.5, 0.5, "No Data", ha="center")
-
-            label_idx += 1
-
-    # Row labels (Fungi / Bacteria)
-    for ax, row_name in zip(axs[:, 0], types_order):
-        ax.annotate(
-            row_name,
-            xy=(0, 0.5),
-            xytext=(-ax.yaxis.labelpad - 5, 0),
-            xycoords=ax.yaxis.label,
-            textcoords="offset points",
-            size="large",
-            ha="right",
-            va="center",
-            rotation=90,
-            fontweight="bold",
+    def point(prediction, label):
+        return Line2D(
+            [],
+            [],
+            marker="o",
+            markersize=3,
+            linestyle="none",
+            color=PREDICTION_COLORS[prediction],
+            label=label,
         )
 
-    # Column labels (Field Soil / Rhizosphere)
-    for ax, col_name in zip(axs[0, :], habitats_order):
-        display_name = col_name.replace("_", " ")
-        ax.annotate(
-            display_name,
-            xy=(0.5, 1),
-            xytext=(0, 10),
-            xycoords="axes fraction",
-            textcoords="offset points",
-            size="large",
-            ha="center",
-            va="bottom",
-            fontweight="bold",
-        )
-
-    # Add legend only once (from the first plot)
-    handles, labels = axs[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside upper right", markerscale=5)
-
-    fig.savefig(path, dpi=300)
-    print(f"Combined plot written: {path}")
+    fig.legend(
+        handles=[
+            Line2D([], [], color="black", linewidth=0.8, label="Prediction"),
+            Patch(color="0.88", label="95\\% confidence interval"),
+            point("neutral", "Neutral"),
+            point("below", "Below prediction"),
+            point("above", "Above prediction"),
+        ],
+        loc="outside lower center",
+        ncols=5,
+    )
+    fig.savefig(path)
     return fig
 
 
@@ -460,109 +399,73 @@ def build_prediction_contingency(pivot):
         colnames=["RH"],
         dropna=False,
     )
-    contingency = contingency.reindex(
-        index=["above", "below", "neutral"],
-        columns=["above", "below", "neutral"],
-        fill_value=0,
+    return contingency.reindex(index=PREDICTIONS, columns=PREDICTIONS, fill_value=0)
+
+
+def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
+    """
+    Number of genera per NCM prediction in field soil (rows) and rhizosphere
+    (columns), one panel per kingdom, shaded by habitat effect: none (same
+    prediction), habitat effect (neutral in one habitat), strong (opposite).
+    """
+    effects = ["No habitat effect", "Habitat effect", "Strong habitat effect"]
+    shades = ["0.93", "0.72", "0.35"]
+    fig, axes = plt.subplots(
+        1, len(pivots), figsize=(FIGURE_WIDTH, 0.34 * FIGURE_WIDTH)
     )
-    return contingency
-
-
-def plot_combined_contingency(
-    pivot_fungi, pivot_bacteria, path="ncm_combined_contingency.png"
-):
-    """
-    Creates a figure with two contingency tables stacked vertically.
-    Top: Fungi (A), Bottom: Bacteria (B).
-    """
-
-    fig, axs = plt.subplots(2, 1, figsize=(10, 8))
-
-    data = [(pivot_fungi, "Fungi", "A"), (pivot_bacteria, "Bacteria", "B")]
-
-    for ax, (pivot, type_name, panel_label) in zip(axs, data):
+    for ax, (type_label, pivot) in zip(axes, pivots.items()):
         contingency = build_prediction_contingency(pivot)
-
-        rows = contingency.index.tolist()
-        cols = contingency.columns.tolist()
-        cell_text = contingency.astype(int).values.tolist()
-
-        cell_colors = []
-        for fs_pred in rows:
-            row_colors = []
-            for rh_pred in cols:
-                if fs_pred == rh_pred:
-                    row_colors.append("#B5BABB")
-                elif {fs_pred, rh_pred} == {"above", "below"}:
-                    row_colors.append("#4169E1")
-                else:
-                    row_colors.append("#B0C4DE")
-            cell_colors.append(row_colors)
-
-        ax.axis("off")
-
-        table = ax.table(
-            cellText=cell_text,
-            rowLabels=rows,
-            colLabels=cols,
-            cellColours=cell_colors,
-            cellLoc="center",
-            loc="center",
+        effect = np.array(
+            [
+                [
+                    0 if fs == rh else 2 if "neutral" not in (fs, rh) else 1
+                    for rh in PREDICTIONS
+                ]
+                for fs in PREDICTIONS
+            ]
         )
-        table.auto_set_font_size(False)
-        table.set_fontsize(10)
-        table.scale(1.2, 1.2)
+        ax.imshow(effect, cmap=ListedColormap(shades), vmin=0, vmax=2)
+        for (row, column), count in np.ndenumerate(contingency.to_numpy()):
+            ax.text(
+                column,
+                row,
+                count,
+                ha="center",
+                va="center",
+                color="white" if effect[row, column] == 2 else "black",
+            )
+        ax.set_xticks(range(len(PREDICTIONS)), PREDICTIONS)
+        ax.set_yticks(range(len(PREDICTIONS)), PREDICTIONS)
+        ax.tick_params(length=0)
+        ax.spines[:].set_visible(False)
+        ax.set_xlabel("Rhizosphere")
+        ax.set_ylabel("Field soil")
+        ax.set_title(type_label)
+    panel_labels(axes)
+    fig.legend(
+        handles=[
+            Patch(facecolor=shade, edgecolor="0.6", label=effect)
+            for effect, shade in zip(effects, shades)
+        ],
+        loc="outside lower center",
+        ncols=len(effects),
+    )
+    fig.savefig(path)
+    return fig
 
-        # 1. Panel Label (A / B) in the top left corner of the axis
-        ax.text(
-            0.02,
-            0.98,
-            panel_label,
-            transform=ax.transAxes,
-            fontsize=14,
-            fontweight="bold",
-            verticalalignment="top",
-        )
 
-        # 2. Type label (Fungi / Bacteria) centered at the top
-        ax.annotate(
-            type_name,
-            xy=(0.5, 1.02),
-            xycoords="axes fraction",
-            ha="center",
-            va="bottom",
-            fontsize=12,
-            fontweight="bold",
-        )
-
-        # 3. Rhizosphere (Above the table)
-        ax.annotate(
-            "Rhizosphere",
-            xy=(0.5, 0.75),
-            xycoords="axes fraction",
-            ha="center",
-            va="bottom",
-            fontsize=10,
-            fontweight="bold",
-        )
-
-        # 4. Field Soil (To the left of the table)
-        ax.annotate(
-            "Field Soil",
-            xy=(-0.2, 0.5),
-            xycoords="axes fraction",
-            ha="right",
-            va="center",
-            fontsize=10,
-            fontweight="bold",
-            rotation=90,
-        )
-
-    plt.subplots_adjust(left=0.2, right=0.9, top=0.9, bottom=0.1, hspace=0.3)
-
-    fig.savefig(path, dpi=300)
-    plt.close(fig)
-    print(f"Combined contingency plot written: {path}")
+def latex_contingency(pivots):
+    """LaTeX table of `build_prediction_contingency` for each kingdom."""
+    columns = [f"RH {prediction}" for prediction in PREDICTIONS]
+    blocks = [
+        build_prediction_contingency(pivot)
+        .set_axis(columns, axis=1)
+        .rename_axis("FS")
+        .reset_index()
+        .assign(Kingdom=type_label)[["Kingdom", "FS", *columns]]
+        for type_label, pivot in pivots.items()
+    ]
+    return latex_table(blocks, dict.fromkeys(columns, "{:d}"))
 
 
 def export_report(pivot, categories, type_label):
@@ -714,6 +617,8 @@ def main():
     print("| NEUTRAL COMMUNITY MODEL |")
     print("---------------------------")
 
+    plt.rcParams.update(FIGURE_STYLE)
+
     all_results_nested = {}
     all_pivots = {}
     all_summaries = {}
@@ -784,17 +689,18 @@ def main():
         all_summaries[type_label] = summary
 
     print("\nGenerating combined NCM plot...")
-    plot_ncm_combined_grid(all_results_nested, path="Fig2_ncm.png")
+    plot_ncm_combined_grid(all_results_nested)
 
     print("\nGenerating combined contingency plot...")
-    if "Fungi" in all_pivots and "Bacteria" in all_pivots:
-        plot_combined_contingency(
-            all_pivots["Fungi"], all_pivots["Bacteria"], path="Fig3_contingency.png"
-        )
+    plot_combined_contingency(all_pivots)
 
     print("\nWriting the LaTeX tables...")
     write_latex_tables(
-        latex_tables(all_pivots) | {"ncm_summary": latex_summary(all_summaries)}
+        latex_tables(all_pivots)
+        | {
+            "ncm_summary": latex_summary(all_summaries),
+            "ncm_contingency": latex_contingency(all_pivots),
+        }
     )
 
     print("\nValidation in all groups with both habitats...")

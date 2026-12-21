@@ -1,3 +1,4 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -12,6 +13,7 @@ from _preparation import (
 )
 from _settings import (
     CROPS,
+    FIGURE_STYLE,
     HABITAT_LABELS,
     HABITATS,
     KINGDOMS,
@@ -353,6 +355,8 @@ def main():
     print("-----------------")
     print("| CO-OCCURRENCE |")
     print("-----------------")
+
+    plt.rcParams.update(FIGURE_STYLE)
 
     kingdoms = {kingdom: TAXONOMY for kingdom in KINGDOMS}
     graph_creator = CorrelationGraph()
