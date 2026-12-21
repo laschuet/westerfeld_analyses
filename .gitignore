@@ -1,7 +1,6 @@
 .venv
 out
 **__pycache__**
-uv.lock
 .DS_Store
 *.csv
 *.pdf
