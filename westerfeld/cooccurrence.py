@@ -43,7 +43,7 @@ from graph.niche import (
     # plot_niche_consistency,
     # plot_niche_grid,
     # plot_niche_stability_and_degree_change,
-    plot_occurrence_vs_abundance_grid,
+    # plot_occurrence_vs_abundance_grid,
 )
 from ncm import fit_ncm
 
@@ -361,22 +361,13 @@ def main():
     kingdoms = {kingdom: TAXONOMY for kingdom in KINGDOMS}
     graph_creator = CorrelationGraph()
 
-    # One network per habitat, annotated with its own habitat's NCM
-    # generalist/specialist classification.
+    # One network per habitat
     graphs = []
     for habitat in HABITATS:
         graph = cooccurrence(
-            kingdoms,
-            graph_creator,
-            years=YEARS,
-            habitats=habitat,
-            crops=CROPS,
-            annotate_niche=True,
+            kingdoms, graph_creator, years=YEARS, habitats=habitat, crops=CROPS
         )
         print(graph)
-        print(
-            f"Expected chance edges: {graph.graph.get('chance_edges', float('nan')):.1f}"
-        )
         graphs.append(graph)
 
     labels = HABITATS
@@ -415,19 +406,13 @@ def main():
     print("\nPairwise nodes_iou for Bacteria nodes")
     print(compare_graphs_pairwise(graphs, labels, "nodes_iou", pair_type="Bacteria"))
 
-    for graph, label in zip(graphs, labels):
-        print(f"\nNiche summary for {label}")
-        print(niche_summary(graph).round(3).to_string())
-    print("\nNiche status of the genera in both networks")
-    print(niche_status_table(*graphs, labels)["status"].value_counts())
-
     # Plots network
     plot_diff_grid(graphs, labels)
     plot_common_only_detailed(graphs, labels)
 
-    # Plots niche
-    plot_occurrence_vs_abundance_grid(graphs, labels)
-    # Not in the paper so far. Uncomment these and their imports to plot them again
+    # Plots niche. Not in the paper. Uncomment these and their imports and pass
+    # `annotate_niche=True` to `cooccurrence` to plot them again
+    # plot_occurrence_vs_abundance_grid(graphs, labels)
     # plot_niche_grid(graphs, labels)
     # plot_niche_consistency(graphs, labels)
     # plot_niche_stability_and_degree_change(graphs, labels)

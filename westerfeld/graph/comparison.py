@@ -45,7 +45,7 @@ def graph_metrics(G: nx.Graph) -> dict:
             "avg_shortest_path": float("nan"),
             "avg_clustering": 0.0,
             "modularity": -1.0,
-            "chance_edges": G.graph.get("chance_edges", float("nan")),
+            **_chance_edges(G),
         }
 
     degrees = [d for _, d in G.degree()]
@@ -67,9 +67,19 @@ def graph_metrics(G: nx.Graph) -> dict:
         "modularity": nx.community.modularity(
             G, nx.community.louvain_communities(G, weight=None, seed=SEED), weight=None
         ),
-        # Expected number of edges without any association (see
-        # `CorrelationGraph.chance_edges`); NaN for other graph types.
-        "chance_edges": G.graph.get("chance_edges", float("nan")),
+        **_chance_edges(G),
+    }
+
+
+def _chance_edges(G: nx.Graph) -> dict:
+    # Edges without any association (see `CorrelationGraph.chance_edges`): mean
+    # and central 95 % of the shuffles. NaN for other graph types.
+    counts = G.graph.get("chance_edges", [np.nan])
+    low, high = np.percentile(counts, [2.5, 97.5])
+    return {
+        "chance_edges": np.mean(counts),
+        "chance_edges_low": low,
+        "chance_edges_high": high,
     }
 
 

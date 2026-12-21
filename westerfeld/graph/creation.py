@@ -30,9 +30,9 @@ class GraphCreationMethod(ABC):
 class CorrelationGraph(GraphCreationMethod):
     # Only taxa present in at least MIN_PREVALENCE (50 %) of the samples are
     # kept (see _settings.py). Rare taxa that co-occur in one or two samples
-    # reach |rho| ~ 1 by chance: without the filter, ~20 % of the edges also
+    # reach |rho| ~ 1 by chance: without the filter, ~80 % of the edges also
     # appear when each taxon is shuffled independently (see `chance_edges`);
-    # with it, < 1 %.
+    # with it, ~5 %.
     min_prevalence = MIN_PREVALENCE
     # Sample-index levels whose cell means are removed from each taxon before
     # correlating (see `centered`). With the experimental cell (year x crop x
@@ -82,21 +82,31 @@ class CorrelationGraph(GraphCreationMethod):
         keep = (np.abs(corr[i, j]) >= self.threshold) & (pval[i, j] <= 0.05)
         return i[keep], j[keep], corr[i[keep], j[keep]]
 
-    def chance_edges(self, df, n_shuffles=10, seed=SEED):
+    def chance_edges(self, df, n_shuffles=999, seed=SEED):
         """
-        Expected number of edges without any association: the values of each
-        taxon are shuffled independently across samples (keeping each taxon's
-        distribution), and the edges of the shuffled data are counted. Returns
-        the mean over `n_shuffles` shuffles.
+        Number of edges without any association: the values of each taxon are
+        shuffled independently across the samples of each `design_factors`
+        cell (across all samples if None), keeping each taxon's values per
+        cell, and the edges of the shuffled data are counted. A shuffle across
+        all samples would break the zero cell means of the centred data (see
+        `centered`) and yield fewer edges. Returns the counts of `n_shuffles`
+        shuffles.
         """
         rng = np.random.default_rng(seed)
+        values = df.to_numpy()
+        cells = (
+            np.zeros(len(df), dtype=int)
+            if self.design_factors is None
+            else df.groupby(level=list(self.design_factors)).ngroup().to_numpy()
+        )
+        rows_per_cell = [np.flatnonzero(cells == cell) for cell in np.unique(cells)]
         counts = []
         for _ in range(n_shuffles):
-            shuffled = pd.DataFrame(
-                {taxon: rng.permutation(df[taxon].to_numpy()) for taxon in df.columns}
-            )
-            counts.append(len(self.edges(shuffled)[0]))
-        return float(np.mean(counts))
+            shuffled = values.copy()
+            for rows in rows_per_cell:
+                shuffled[rows] = rng.permuted(values[rows], axis=0)
+            counts.append(len(self.edges(pd.DataFrame(shuffled))[0]))
+        return np.array(counts)
 
     def centered(self, df):
         """`df` minus the mean of each `design_factors` cell (unchanged if None)."""
@@ -236,4 +246,3 @@ class GlassoGraph(GraphCreationMethod):
         cb.ax.tick_params(labelsize=14)
         path = f"covariance_matrix_{postfix}.png"
         plt.savefig(path, dpi=300, bbox_inches="tight")
-

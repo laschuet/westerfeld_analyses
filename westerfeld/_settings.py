@@ -40,8 +40,7 @@ MIN_GROUP_SIZE = 8
 # of Okabe and Ito (https://jfly.uni-koeln.de/color/), one meaning per color.
 HABITAT_COLORS = {"Field_Soil": "#E69F00", "Rhizosphere": "#009E73"}
 KINGDOM_COLORS = {"Fungi": "#CC79A7", "Bacteria": "#0072B2"}
-# NCM prediction of a genus. Genera above it are generalists, those below it
-# specialists (see `graph.niche`)
+# NCM prediction of a genus (see `ncm.predictions`)
 PREDICTION_COLORS = {"below": "#D55E00", "neutral": "0.45", "above": "#56B4E9"}
 HABITAT_LABELS = {"Field_Soil": "FS", "Rhizosphere": "RH"}
 HABITAT_NAMES = {"Field_Soil": "Field soil", "Rhizosphere": "Rhizosphere"}
