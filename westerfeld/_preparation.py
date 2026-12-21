@@ -433,7 +433,7 @@ def common_preparation(
     df = df[df["Date"].dt.month != 11]
     print("DONE")
 
-    print("Remove singletons...", end="")
+    print("Remove single-read counts...", end="")
     df = df[df["Value_abs"] > 1]
     print("DONE")
 
