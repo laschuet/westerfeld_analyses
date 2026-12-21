@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import scipy as sp
 from lmfit import Model, Parameters
-from matplotlib.colors import ListedColormap
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.ticker import PercentFormatter
 
 from _preparation import (
     common_preparation,
@@ -405,34 +405,25 @@ def build_prediction_contingency(pivot):
 def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
     """
     Number of genera per NCM prediction in field soil (rows) and rhizosphere
-    (columns), one panel per kingdom, shaded by habitat effect: none (same
-    prediction), habitat effect (neutral in one habitat), strong (opposite).
+    (columns), one panel per kingdom. The shading is the share of the genera of
+    a field soil prediction (row) with each rhizosphere prediction, so the
+    kingdoms compare despite their different numbers of genera.
     """
-    effects = ["No habitat effect", "Habitat effect", "Strong habitat effect"]
-    shades = ["0.93", "0.72", "0.35"]
     fig, axes = plt.subplots(
         1, len(pivots), figsize=(FIGURE_WIDTH, 0.34 * FIGURE_WIDTH)
     )
     for ax, (type_label, pivot) in zip(axes, pivots.items()):
-        contingency = build_prediction_contingency(pivot)
-        effect = np.array(
-            [
-                [
-                    0 if fs == rh else 2 if "neutral" not in (fs, rh) else 1
-                    for rh in PREDICTIONS
-                ]
-                for fs in PREDICTIONS
-            ]
-        )
-        ax.imshow(effect, cmap=ListedColormap(shades), vmin=0, vmax=2)
-        for (row, column), count in np.ndenumerate(contingency.to_numpy()):
+        counts = build_prediction_contingency(pivot).to_numpy()
+        shares = counts / counts.sum(axis=1, keepdims=True)
+        image = ax.imshow(shares, cmap="Greys", vmin=0, vmax=1)
+        for (row, column), count in np.ndenumerate(counts):
             ax.text(
                 column,
                 row,
                 count,
                 ha="center",
                 va="center",
-                color="white" if effect[row, column] == 2 else "black",
+                color="white" if shares[row, column] > 0.5 else "black",
             )
         ax.set_xticks(range(len(PREDICTIONS)), PREDICTIONS)
         ax.set_yticks(range(len(PREDICTIONS)), PREDICTIONS)
@@ -442,30 +433,13 @@ def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
         ax.set_ylabel("Field soil")
         ax.set_title(type_label)
     panel_labels(axes)
-    fig.legend(
-        handles=[
-            Patch(facecolor=shade, edgecolor="0.6", label=effect)
-            for effect, shade in zip(effects, shades)
-        ],
-        loc="outside lower center",
-        ncols=len(effects),
+    colorbar = fig.colorbar(
+        image, ax=axes, shrink=0.8, format=PercentFormatter(1, decimals=0)
     )
+    colorbar.set_label("Share of the field soil row")
+    colorbar.outline.set_visible(False)
     fig.savefig(path)
     return fig
-
-
-def latex_contingency(pivots):
-    """LaTeX table of `build_prediction_contingency` for each kingdom."""
-    columns = [f"RH {prediction}" for prediction in PREDICTIONS]
-    blocks = [
-        build_prediction_contingency(pivot)
-        .set_axis(columns, axis=1)
-        .rename_axis("FS")
-        .reset_index()
-        .assign(Kingdom=type_label)[["Kingdom", "FS", *columns]]
-        for type_label, pivot in pivots.items()
-    ]
-    return latex_table(blocks, dict.fromkeys(columns, "{:d}"))
 
 
 def export_report(pivot, categories, type_label):
@@ -696,11 +670,7 @@ def main():
 
     print("\nWriting the LaTeX tables...")
     write_latex_tables(
-        latex_tables(all_pivots)
-        | {
-            "ncm_summary": latex_summary(all_summaries),
-            "ncm_contingency": latex_contingency(all_pivots),
-        }
+        latex_tables(all_pivots) | {"ncm_summary": latex_summary(all_summaries)}
     )
 
     print("\nValidation in all groups with both habitats...")
