@@ -34,7 +34,7 @@ The results are written to the current directory.
 | `ncm.py` | Neutral community model | `Fig2_*`, `Fig3_*`, `ncm_*` |
 | `cooccurrence.py` | Co-occurrence networks | `Fig4_*`, `Fig5_*`, `FigS2_*`, `cooccurrence*`, `common_edges.xlsx` |
 | `markers.py` | Habitat classification and marker genera | `FigML1_*`, `FigML2_*`, `markers.xlsx` |
-| `recruitment.py` | Rhizosphere recruitment from the field soil | `FigML3_*`, `recruitment.xlsx` |
+| `coupling.py` | Coupling of the rhizosphere to the field soil | `FigML3_*`, `coupling.xlsx` |
 
 `ordination.py`, `ncm.py`, and `cooccurrence.py` also validate their results in
 other crops and years (`*_validation.*`). The figures of the paper are written

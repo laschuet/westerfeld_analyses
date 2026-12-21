@@ -1,7 +1,7 @@
 """
-Rhizosphere recruitment: how much of the rhizosphere community is recruited
-from the field soil of the same plot, and does this differ between fungi and
-bacteria?
+Coupling of the rhizosphere to the field soil: how closely does the rhizosphere
+community follow the field soil of the same plot, and does this differ between
+fungi and bacteria?
 
 Field soil and rhizosphere samples of the same plots (all years and crops with
 both habitats) are paired. Each rhizosphere genus is predicted from the paired
@@ -42,7 +42,7 @@ from _utils import center
 N_TREES = 500
 
 
-def recruitment(df, n_permutations=99):
+def coupling(df, n_permutations=99):
     """
     Predict each rhizosphere genus from the field soil sample of the same plot.
 
@@ -125,7 +125,7 @@ def recruitment(df, n_permutations=99):
     return result.sort_values("same_genus_cell", ascending=False), len(plots)
 
 
-def plot_recruitment(results, path="FigML3_recruitment.pdf"):
+def plot_coupling(results, path="FigML3_coupling.pdf"):
     columns = [
         ("same_genus_group", "null_group", "Same genus,\nwithin year $\\times$ crop"),
         (
@@ -186,9 +186,9 @@ def plot_recruitment(results, path="FigML3_recruitment.pdf"):
 
 
 def main():
-    print("---------------")
-    print("| RECRUITMENT |")
-    print("---------------")
+    print("------------")
+    print("| COUPLING |")
+    print("------------")
 
     plt.rcParams.update(FIGURE_STYLE)
 
@@ -197,7 +197,7 @@ def main():
         df = relative_abundances(
             rarefied_taxa_table(common_preparation(kingdom), TAXONOMY)
         )
-        results[kingdom] = recruitment(df)
+        results[kingdom] = coupling(df)
         kingdom_result, n_plots = results[kingdom]
         print(f"\n{kingdom}: {n_plots} paired plots, {len(kingdom_result)} genera")
         print("Median R2:")
@@ -222,11 +222,11 @@ def main():
         )[0]
         print(f"Spearman(coupling, RH enrichment) = {rho:.2f}")
 
-    with pd.ExcelWriter("recruitment.xlsx") as writer:
+    with pd.ExcelWriter("coupling.xlsx") as writer:
         for kingdom in KINGDOMS:
             results[kingdom][0].to_excel(writer, sheet_name=kingdom)
 
-    plot_recruitment(results)
+    plot_coupling(results)
 
 
 if __name__ == "__main__":
