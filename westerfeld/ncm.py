@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -49,6 +49,7 @@ class NCMResult:
     N: float
     m: float
     m_stderr: float
+    n_samples: int
 
     @property
     def Nm(self):
@@ -64,6 +65,19 @@ def custom_beta_cdf(p, N, m):
     b = N * m * (1.0 - p)
     # Survival function instead of 1 - cdf for precision near 0 and 1
     return sp.stats.beta.sf(1.0 / N, a, b)
+
+
+def wilson_confidence_interval(p, n, alpha=0.05):
+    """
+    Wilson confidence interval for a binomial proportion p observed over n
+    samples. Earlier NCM implementations place it around the prediction, which
+    is only compared with `binomial_prediction_interval` here.
+    """
+    z = sp.stats.norm.ppf(1.0 - alpha / 2.0)
+    denominator = 1.0 + z**2 / n
+    center = (p + z**2 / (2.0 * n)) / denominator
+    half_width = (z / denominator) * np.sqrt(p * (1.0 - p) / n + z**2 / (4.0 * n**2))
+    return center - half_width, center + half_width
 
 
 def binomial_prediction_interval(p, n, alpha=0.05):
@@ -190,6 +204,7 @@ def fit_ncm(type_label, label, df_abs):
         N=N,
         m=m,
         m_stderr=np.nan if m_stderr is None else m_stderr,
+        n_samples=n_samples,
     )
 
 
@@ -538,6 +553,54 @@ def latex_summary(summaries):
     )
 
 
+def interval_comparison(results_nested):
+    """
+    Number of taxa per NCM prediction in each habitat, and of taxa with
+    opposite predictions in the two habitats, with the binomial prediction
+    interval and with the Wilson interval around the prediction, per kingdom
+    (`results_nested`: {kingdom: [field soil result, rhizosphere result]}).
+    Returns the table and the opposite taxa by kingdom and interval.
+    """
+    intervals = {
+        "Binomial": binomial_prediction_interval,
+        "Wilson": wilson_confidence_interval,
+    }
+    rows = []
+    opposite = {}
+    for type_label, results in results_nested.items():
+        for name, interval in intervals.items():
+            row = {"Kingdom": type_label, "Interval": name}
+            classes = {}
+            for result in results:
+                habitat = HABITAT_LABELS[result.label]
+                low, high = interval(result.best_fit, result.n_samples)
+                classes[habitat] = pd.Series(
+                    predictions(replace(result, low_bound=low, high_bound=high)),
+                    index=result.taxa,
+                )
+                for prediction in PREDICTIONS:
+                    row[f"{habitat} {prediction}"] = (
+                        classes[habitat] == prediction
+                    ).sum()
+            both = pd.DataFrame(classes).dropna()
+            is_opposite = (both["FS"] != both["RH"]) & (both != "neutral").all(axis=1)
+            opposite[type_label, name] = sorted(both.index[is_opposite])
+            row["Opposite"] = is_opposite.sum()
+            rows.append(row)
+    return pd.DataFrame(rows), opposite
+
+
+def latex_interval_comparison(comparison):
+    """LaTeX table of `interval_comparison`, one block per kingdom."""
+    counts = [
+        column for column in comparison.columns if column not in ("Kingdom", "Interval")
+    ]
+    return latex_table(
+        [comparison[comparison["Kingdom"] == type_label] for type_label in KINGDOMS],
+        dict.fromkeys(counts, "{:d}"),
+    )
+
+
 def latex_validation(validation):
     """LaTeX table of `ncm_validation` for all kingdoms, one row per group."""
     by_habitat = {
@@ -643,9 +706,19 @@ def main():
     print("\nGenerating combined contingency plot...")
     plot_combined_contingency(all_pivots)
 
+    print("\nComparing the prediction interval with the Wilson interval...")
+    comparison, opposite = interval_comparison(all_results_nested)
+    print(comparison.to_string(index=False))
+    for (type_label, interval), taxa in opposite.items():
+        print(f"Opposite {type_label} ({interval}): {', '.join(taxa)}")
+
     print("\nWriting the LaTeX tables...")
     write_latex_tables(
-        latex_tables(all_pivots) | {"ncm_summary": latex_summary(all_summaries)}
+        latex_tables(all_pivots)
+        | {
+            "ncm_summary": latex_summary(all_summaries),
+            "ncm_interval_comparison": latex_interval_comparison(comparison),
+        }
     )
 
     print("\nValidation in all groups with both habitats...")
