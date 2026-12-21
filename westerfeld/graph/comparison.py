@@ -292,10 +292,18 @@ def graph_edge_type_summary(G: nx.Graph, include_nodes: bool = False):
 
 
 ### (7) ###
-def _layout(G: nx.Graph):
-    """Seeded ForceAtlas2 layout. Strong gravity keeps small components close."""
+def _layout(G: nx.Graph, scaling_ratio=2):
+    """
+    Seeded ForceAtlas2 layout. Strong gravity keeps small components close, and
+    a larger `scaling_ratio` spreads the nodes, e.g., to leave room for labels.
+    """
     return nx.forceatlas2_layout(
-        G, seed=SEED, max_iter=500, strong_gravity=True, gravity=0.5, scaling_ratio=2
+        G,
+        seed=SEED,
+        max_iter=500,
+        strong_gravity=True,
+        gravity=0.5,
+        scaling_ratio=scaling_ratio,
     )
 
 
@@ -416,7 +424,7 @@ def plot_common_only_detailed(
         squeeze=False,
     )
     for ax, (edge_type, H) in zip(axes[0], panels.items()):
-        pos = _layout(H)
+        pos = _layout(H, scaling_ratio=10)
         _draw_network(ax, H, pos, node_size, edge_width)
         first, second = edge_type.split("-")
         ax.set_title(

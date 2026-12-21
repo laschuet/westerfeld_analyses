@@ -43,7 +43,7 @@ class CorrelationGraph(GraphCreationMethod):
     # None pools all samples.
     design_factors = ("Experimental_Year", "Crop", "Beneficial", "Treatment")
 
-    def __init__(self, coefficient="spearman", threshold=0.68):
+    def __init__(self, coefficient="spearman", threshold=0.7):
         self.coefficient = coefficient
         self.threshold = threshold
 
@@ -73,7 +73,7 @@ class CorrelationGraph(GraphCreationMethod):
         """
         Column positions (i, j) with i < j and correlation of all taxon pairs
         with |correlation| >= threshold and p-value <= 0.05. With ~30 samples,
-        |rho| >= 0.68 already means p < 0.001, so the p-value only matters for
+        |rho| >= 0.7 already means p < 0.001, so the p-value only matters for
         very few samples (n < ~10).
         """
         corr_df, pval_df = self.calculate_correlations(df)
