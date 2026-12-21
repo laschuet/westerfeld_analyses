@@ -145,12 +145,6 @@ def latex_validation(validation):
     table = validation.rename(columns={"R^2": "$R^2$"})
     return latex_table(
         [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
-        "ordination_validation",
-        "Habitat effect in all groups with both habitats: PERMANOVA and PERMDISP "
-        "of habitat on Bray--Curtis distances~(999~permutations), with all "
-        "samples of a kingdom rarefied together. n: number of samples; $R^2$: "
-        "share of the variation explained by habitat; FS: field soil; RH: "
-        "rhizosphere; BMs: beneficial microbial consortium.",
         {
             "n FS": "{:d}",
             "n RH": "{:d}",

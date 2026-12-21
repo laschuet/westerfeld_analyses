@@ -593,11 +593,6 @@ def export_report(pivot, categories, type_label):
     print(f"Report written: {output_path}")
 
 
-# Abbreviations in the captions of the paper's NCM tables
-TABLE_ABBREVIATIONS = (
-    "FS: Field soil, RH: Rhizosphere, MRA: Mean relative abundance, "
-    "Pred: Prediction, log2FC: $log_{2}$ Fold Change"
-)
 TABLE_FORMATS = {"FS MRA": "{:.6f}", "RH MRA": "{:.6f}", "log2FC": "{:.2f}"}
 
 
@@ -625,20 +620,12 @@ def latex_tables(pivots):
     with the lowest and the 10 with the highest log2FC, and the genera of both
     kingdoms with opposite predictions in the two habitats.
     """
-    names = {
-        "Fungi": ("ncm_topten_fun", "fungal"),
-        "Bacteria": ("ncm_topten_bac", "bacterial"),
-    }
+    labels = {"Fungi": "ncm_topten_fun", "Bacteria": "ncm_topten_bac"}
     tables = {}
     for type_label, pivot in pivots.items():
-        label, adjective = names[type_label]
         genera = genus_table(pivot).sort_values("log2FC")
-        tables[label] = latex_table(
-            [genera.head(10), genera.tail(10).iloc[::-1]],
-            label,
-            f"The top 10 most differentially abundant {adjective} taxa. "
-            f"{TABLE_ABBREVIATIONS}",
-            TABLE_FORMATS,
+        tables[labels[type_label]] = latex_table(
+            [genera.head(10), genera.tail(10).iloc[::-1]], TABLE_FORMATS
         )
 
     opposite = pd.concat(
@@ -651,8 +638,6 @@ def latex_tables(pivots):
     columns = ["Kingdom", "Genus", "FS MRA", "RH MRA", "FS Pred", "RH Pred", "log2FC"]
     tables["ncm_opposite"] = latex_table(
         [opposite[opposite["FS Pred"] == fs][columns] for fs in ("below", "above")],
-        "ncm_opposite",
-        f"Taxa with strong habitat effect. {TABLE_ABBREVIATIONS}",
         TABLE_FORMATS,
     )
     return tables
@@ -683,12 +668,6 @@ def latex_summary(summaries):
     ]
     return latex_table(
         blocks,
-        "ncm_summary",
-        "Neutral community model fits per kingdom and habitat. $N$: community "
-        "size, \\ie{}, the rarefaction depth; $m$: immigration rate with its 95\\% "
-        "confidence interval; $R^2$: goodness of fit; Below, Neutral, Above: "
-        "number of genera whose occurrence frequency lies below, within, or above "
-        "the 95\\% confidence interval of the prediction.",
         {
             "$N$": "{:,.0f}",
             "$m$": "{:.3f}",
@@ -717,19 +696,8 @@ def latex_validation(validation):
             "$R^2$ RH": by_habitat["RH"]["R^2"],
         }
     ).reset_index()
-    depths = validation.groupby("Kingdom")["N"].first()
-    depths = "; ".join(
-        f"{type_label.lower()}: {depths[type_label]:,.0f} reads"
-        for type_label in KINGDOMS
-    )
     return latex_table(
         [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
-        "ncm_validation",
-        "Neutral community model in all groups with both habitats. All samples "
-        f"of a kingdom were rarefied together ({depths}). n: number of samples; "
-        "$m$: immigration rate, with $m = 1$ as the upper bound of the fit; "
-        "$R^2$: goodness of fit; FS: field soil; RH: rhizosphere; BMs: "
-        "beneficial microbial consortium.",
         {
             "n FS": "{:d}",
             "n RH": "{:d}",

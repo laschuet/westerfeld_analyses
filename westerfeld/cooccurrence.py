@@ -336,21 +336,8 @@ def latex_replication(replication):
             "Unlinked repl.": 100 * replication["background_replicated"],
         }
     )
-    edges = replication.groupby("habitat")["edges"].first()
     return latex_table(
-        [table[table["Habitat"] == habitat] for habitat in edges.index],
-        "cooccurrence_validation",
-        "Replication of the network edges in all other groups with both "
-        "habitats. An edge counts as replicated if its genera correlate with the "
-        "same sign and $p < 0.05$ after the same preprocessing and centering. "
-        "Tested: edges whose genera both passed the prevalence filter in the "
-        "group, of "
-        + ", ".join(f"{count} {habitat}" for habitat, count in edges.items())
-        + f", and {replication['shared'].iloc[0]} shared edges; repl.: share of "
-        "the tested edges that replicated~(\\%); unlinked: all other genus "
-        "pairs, with the sign of their correlation in the main data. n: number "
-        "of samples; FS: field soil; RH: rhizosphere; BMs: beneficial microbial "
-        "consortium.",
+        [rows for _, rows in table.groupby("Habitat")],
         {
             "n": "{:d}",
             "Edges tested": "{:d}",
