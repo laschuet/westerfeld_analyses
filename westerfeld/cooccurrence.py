@@ -342,7 +342,7 @@ def latex_replication(replication):
         "cooccurrence_validation",
         "Replication of the network edges in all other groups with both "
         "habitats. An edge counts as replicated if its genera correlate with the "
-        "same sign and $p < 0.05$ after the same preprocessing and centring. "
+        "same sign and $p < 0.05$ after the same preprocessing and centering. "
         "Tested: edges whose genera both passed the prevalence filter in the "
         "group, of "
         + ", ".join(f"{count} {habitat}" for habitat, count in edges.items())
