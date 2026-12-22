@@ -1,3 +1,5 @@
+import io
+from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 
 import matplotlib.pyplot as plt
@@ -13,7 +15,9 @@ from _preparation import (
     common_preparation,
     habitat_groups,
     rarefied_taxa_table,
+    rarefy,
     relative_abundances,
+    taxa_table,
 )
 from _settings import (
     CROPS,
@@ -33,6 +37,9 @@ from _utils import latex_table, panel_labels, write_latex_tables
 # state of a genus not detected in a habitat
 PREDICTIONS = ["below", "neutral", "above"]
 STATES = [*PREDICTIONS, "undetected"]
+
+# Rarefaction draws of the stability check
+N_DRAWS = 100
 
 
 @dataclass
@@ -109,12 +116,50 @@ def ncm(type_label, taxonomy, years=None, beneficials=None, crops=None):
     their migration rates m (which depend on N) are comparable.
     """
     df_long = common_preparation(type_label, years, HABITATS, beneficials, crops)
-    df_abs = rarefied_taxa_table(df_long, taxonomy)
+    return fit_habitats(type_label, rarefied_taxa_table(df_long, taxonomy))
+
+
+def fit_habitats(type_label, df_abs):
     habitats = df_abs.index.get_level_values("Habitat")
     return [
         fit_ncm(type_label, habitat, df_abs[habitats == habitat])
         for habitat in HABITATS
     ]
+
+
+def opposite_taxa(classes):
+    # Above the prediction in one habitat (column) and below it in the other
+    return sorted(
+        classes.index[
+            (classes == "above").any(axis=1) & (classes == "below").any(axis=1)
+        ]
+    )
+
+
+def ncm_rarefactions(type_label, taxonomy, years=None, crops=None):
+    """
+    Repeat `ncm` for N_DRAWS rarefactions (seeds 0 to N_DRAWS - 1). One row per
+    draw with the migration rates and the taxa with opposite predictions.
+    """
+    counts = taxa_table(
+        common_preparation(type_label, years, HABITATS, crops=crops), taxonomy
+    )
+    rows = []
+    for seed in range(N_DRAWS):
+        with redirect_stdout(io.StringIO()):
+            results = fit_habitats(type_label, rarefy(counts, seed))
+        classes = pd.DataFrame(
+            {
+                result.label: pd.Series(predictions(result), result.taxa)
+                for result in results
+            }
+        )
+        rows.append(
+            {"Kingdom": type_label, "Seed": seed}
+            | {f"m {HABITAT_LABELS[result.label]}": result.m for result in results}
+            | {"Opposite": opposite_taxa(classes)}
+        )
+    return pd.DataFrame(rows)
 
 
 def ncm_validation(type_label, taxonomy):
@@ -466,7 +511,12 @@ def export_report(pivot, categories, type_label):
     print(f"Report written: {output_path}")
 
 
-TABLE_FORMATS = {"FS MRA": "{:.6f}", "RH MRA": "{:.6f}", "log2FC": "{:.2f}"}
+TABLE_FORMATS = {
+    "FS MRA": "{:.6f}",
+    "RH MRA": "{:.6f}",
+    "log2FC": "{:.2f}",
+    "Draws": "{:d}",
+}
 
 
 def genus_table(pivot):
@@ -487,11 +537,12 @@ def genus_table(pivot):
     )
 
 
-def latex_tables(pivots):
+def latex_tables(pivots, rarefactions):
     """
     LaTeX code of the paper's NCM tables by label: per kingdom, the 10 genera
     with the lowest and the 10 with the highest log2FC, and the genera of both
-    kingdoms with opposite predictions in the two habitats.
+    kingdoms with opposite predictions in the two habitats, with the number of
+    `rarefactions` (see `ncm_rarefactions`) in which their predictions are opposite.
     """
     labels = {"Fungi": "ncm_topten_fun", "Bacteria": "ncm_topten_bac"}
     tables = {}
@@ -508,7 +559,21 @@ def latex_tables(pivots):
     opposite = opposite[opposite["Category"] == "Opposite"].sort_values(
         "log2FC", ascending=False
     )
-    columns = ["Kingdom", "Genus", "FS MRA", "RH MRA", "FS Pred", "RH Pred", "log2FC"]
+    draws = rarefactions.explode("Opposite").value_counts(["Kingdom", "Opposite"])
+    opposite["Draws"] = [
+        draws.get((kingdom, genus), 0)
+        for kingdom, genus in zip(opposite["Kingdom"], opposite["Genus"])
+    ]
+    columns = [
+        "Kingdom",
+        "Genus",
+        "FS MRA",
+        "RH MRA",
+        "FS Pred",
+        "RH Pred",
+        "log2FC",
+        "Draws",
+    ]
     tables["ncm_opposite"] = latex_table(
         [opposite[opposite["FS Pred"] == fs][columns] for fs in ("below", "above")],
         TABLE_FORMATS,
@@ -582,10 +647,8 @@ def interval_comparison(results_nested):
                     row[f"{habitat} {prediction}"] = (
                         classes[habitat] == prediction
                     ).sum()
-            both = pd.DataFrame(classes).dropna()
-            is_opposite = (both["FS"] != both["RH"]) & (both != "neutral").all(axis=1)
-            opposite[type_label, name] = sorted(both.index[is_opposite])
-            row["Opposite"] = is_opposite.sum()
+            opposite[type_label, name] = opposite_taxa(pd.DataFrame(classes))
+            row["Opposite"] = len(opposite[type_label, name])
             rows.append(row)
     return pd.DataFrame(rows), opposite
 
@@ -712,9 +775,22 @@ def main():
     for (type_label, interval), taxa in opposite.items():
         print(f"Opposite {type_label} ({interval}): {', '.join(taxa)}")
 
+    print(f"\nRepeating the fits for {N_DRAWS} rarefactions...")
+    rarefactions = pd.concat(
+        ncm_rarefactions(type_label, TAXONOMY, years=YEARS, crops=CROPS)
+        for type_label in KINGDOMS
+    )
+    for type_label, draws in rarefactions.groupby("Kingdom"):
+        lower = (draws["m RH"] < draws["m FS"]).sum()
+        print(f"{type_label}: lower m in the rhizosphere in {lower} draws")
+        print(draws["Opposite"].explode().value_counts().head(10).to_string())
+    rarefactions.assign(Opposite=rarefactions["Opposite"].str.join(", ")).to_csv(
+        "ncm_rarefactions.csv", index=False
+    )
+
     print("\nWriting the LaTeX tables...")
     write_latex_tables(
-        latex_tables(all_pivots)
+        latex_tables(all_pivots, rarefactions)
         | {
             "ncm_summary": latex_summary(all_summaries),
             "ncm_interval_comparison": latex_interval_comparison(comparison),
