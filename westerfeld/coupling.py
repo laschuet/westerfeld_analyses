@@ -42,6 +42,11 @@ from _utils import center
 N_TREES = 500
 
 
+def slope(x, y):
+    # Per column of centered data
+    return (x * y).sum(axis=0) / (x**2).sum(axis=0)
+
+
 def coupling(df, n_permutations=9999):
     """
     Predict each rhizosphere genus from the field soil sample of the same plot.
@@ -57,6 +62,8 @@ def coupling(df, n_permutations=9999):
     between plots of the same group or cell (see `exchangeable`); `p_<level>` is
     the share of permutations with an R2 at least as high as observed, and
     `q_<level>` its Benjamini-Hochberg correction for the number of genera.
+    `slope_<level>` is the slope over all plots. Only a positive slope means that
+    a genus follows the field soil.
     """
     fs_abundances, rh_abundances, plots = paired_samples(df)
     taxa = filter_prevalence(fs_abundances, MIN_PREVALENCE).columns.intersection(
@@ -94,12 +101,10 @@ def coupling(df, n_permutations=9999):
         for train, centering in folds:
             rh_centered = centering @ rhizosphere
             fs_centered = centering @ field_soil
-            slope = (fs_centered[train] * rh_centered[train]).sum(axis=0) / (
-                fs_centered[train] ** 2
-            ).sum(axis=0)
-            sse += ((rh_centered[~train] - slope * fs_centered[~train]) ** 2).sum(
-                axis=0
+            prediction = fs_centered[~train] * slope(
+                fs_centered[train], rh_centered[train]
             )
+            sse += ((rh_centered[~train] - prediction) ** 2).sum(axis=0)
             sse_baseline += (rh_centered[~train] ** 2).sum(axis=0)
         return 1 - sse / sse_baseline
 
@@ -128,6 +133,10 @@ def coupling(df, n_permutations=9999):
         level_folds = list(folds(key))
         observed = same_genus(level_folds, field_soil)
         result[f"same_genus_{level}"] = observed
+        every = np.full(len(key), True)
+        result[f"slope_{level}"] = slope(
+            center(field_soil, key, every)[0], center(rhizosphere, key, every)[0]
+        )
         swaps = list(exchangeable(level))
         null = np.empty((n_permutations, len(taxa)))
         for permutation in null:
@@ -228,15 +237,16 @@ def main():
             .round(3)
             .to_string()
         )
-        print("Share of genera with R2 > 0:")
-        print(
-            (kingdom_result.filter(regex="same_genus|community") > 0)
-            .mean()
-            .round(3)
-            .to_string()
-        )
-        print("Genera with permutation p < 0.05 and corrected q < 0.05:")
-        print((kingdom_result.filter(regex="^[pq]_") < 0.05).sum().to_string())
+        positive = kingdom_result.filter(regex="same_genus|community") > 0
+        significant = kingdom_result.filter(regex="^[pq]_") < 0.05
+        for level in ("group", "cell"):
+            follows = kingdom_result[f"slope_{level}"] > 0
+            positive[f"same_genus_{level}"] &= follows
+            significant[[f"p_{level}", f"q_{level}"]] &= follows.to_numpy()[:, None]
+        print("Share of genera with R2 > 0 (same genus: and a positive slope):")
+        print(positive.mean().round(3).to_string())
+        print("Genera with p < 0.05 or corrected q < 0.05, and a positive slope:")
+        print(significant.sum().to_string())
         print(kingdom_result.head(10).round(3).to_string())
         rho = spearmanr(
             kingdom_result["same_genus_group"], kingdom_result["rh_enrichment"]
