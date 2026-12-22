@@ -56,14 +56,13 @@ def coupling(df, n_permutations=9999):
     Leave-one-block-out cross-validation; R2 is relative to predicting the
     training mean of the group or cell.
 
-    Models: `same_genus` (linear regression on the same genus in the field
-    soil) at both levels, `community` (random forest on all field soil genera)
-    at the group level. For `same_genus`, the field soil samples are permuted
-    between plots of the same group or cell (see `exchangeable`); `p_<level>` is
-    the share of permutations with an R2 at least as high as observed, and
-    `q_<level>` its Benjamini-Hochberg correction for the number of genera.
-    `slope_<level>` is the slope over all plots. Only a positive slope means that
-    a genus follows the field soil.
+    Models: `same_genus` (linear regression on the same genus in the field soil)
+    and `community` (random forest on all field soil genera). For `same_genus`,
+    the field soil samples are permuted between plots of the same group or cell
+    (see `exchangeable`); `p_<level>` is the share of permutations with an R2 at
+    least as high as observed, and `q_<level>` its Benjamini-Hochberg correction
+    for the number of genera. `slope_<level>` is the slope over all plots. Only a
+    positive slope means that a genus follows the field soil.
     """
     fs_abundances, rh_abundances, plots = paired_samples(df)
     taxa = filter_prevalence(fs_abundances, MIN_PREVALENCE).columns.intersection(
@@ -148,7 +147,7 @@ def coupling(df, n_permutations=9999):
         p_values = (1 + (null >= observed).sum(axis=0)) / (1 + n_permutations)
         result[f"p_{level}"] = p_values
         result[f"q_{level}"] = false_discovery_control(p_values)
-    result["community_group"] = community(levels["group"])
+        result[f"community_{level}"] = community(key)
     # Rhizosphere enrichment: mean paired difference RH - FS (mCLR)
     result["rh_enrichment"] = (rhizosphere - field_soil).mean(axis=0)
     result["rh_prevalence"] = (rh_abundances[taxa] > 0).mean().to_numpy()
@@ -164,6 +163,7 @@ def plot_coupling(results, path="FigML3_coupling.pdf"):
             "Field soil community (RF),\nwithin year $\\times$ crop",
         ),
         ("same_genus_cell", "null_cell", "Same genus,\nwithin treatment"),
+        ("community_cell", None, "Field soil community (RF),\nwithin treatment"),
     ]
     fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 0.4 * FIGURE_WIDTH))
     width = 0.35
