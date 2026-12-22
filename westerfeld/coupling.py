@@ -16,7 +16,6 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
 from scipy.stats import false_discovery_control, spearmanr
 from sklearn.ensemble import RandomForestRegressor
 
@@ -38,11 +37,13 @@ from _settings import (
     SEED,
     TAXONOMY,
 )
-from _utils import center
+from _utils import center, italic, tex
 
 N_TREES = 500
 # Rarefaction draws of the check at equal read depth
 N_DRAWS = 20
+# Genera named per kingdom in the figure
+N_LABELS = 3
 
 
 def slope(x, y):
@@ -201,50 +202,101 @@ def equal_depth(counts):
 
 
 def plot_coupling(results, path="FigML3_coupling.pdf"):
+    """
+    One point per rhizosphere genus, with a box plot per kingdom, model, and
+    level. Significant genera are opaque; the N_LABELS best of them within
+    treatments are named. Values are clipped at -0.5.
+    """
     columns = [
-        ("same_genus_group", "null_group", "Same genus,\nwithin year $\\times$ crop"),
+        ("same_genus", "group", "Same genus,\nwithin year $\\times$ crop"),
         (
-            "community_group",
-            None,
+            "community",
+            "group",
             "Field soil community (RF),\nwithin year $\\times$ crop",
         ),
-        ("same_genus_cell", "null_cell", "Same genus,\nwithin treatment"),
-        ("community_cell", None, "Field soil community (RF),\nwithin treatment"),
+        ("same_genus", "cell", "Same genus,\nwithin treatment"),
+        ("community", "cell", "Field soil community (RF),\nwithin treatment"),
     ]
-    fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 0.4 * FIGURE_WIDTH))
-    width = 0.35
+    width = 0.36
+    rng = np.random.default_rng(SEED)
+    fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 0.5 * FIGURE_WIDTH))
+    ax.axhline(0, color="0.5", linewidth=0.6)
     for kingdom_index, (kingdom, (kingdom_result, _)) in enumerate(results.items()):
-        data = [kingdom_result[column].clip(lower=-0.5) for column, _, _ in columns]
-        positions = np.arange(len(columns)) + (kingdom_index - 0.5) * width
-        ax.boxplot(
-            data,
-            positions=positions,
-            widths=width * 0.8,
-            patch_artist=True,
-            showfliers=False,
-            boxprops={"facecolor": to_rgba(KINGDOM_COLORS[kingdom], 0.6)},
-            medianprops={"color": "black"},
-        )
-        for position, (_, null, _) in zip(positions, columns):
-            if null:
+        color = KINGDOM_COLORS[kingdom]
+        for column, (model, level, _) in enumerate(columns):
+            r2 = kingdom_result[f"{model}_{level}"].clip(lower=-0.5)
+            position = column + (kingdom_index - 0.5) * width
+            x = position + rng.uniform(-0.38, 0.38, len(r2)) * width
+            significant = np.full(len(r2), False)
+            if model == "same_genus":
+                significant = (kingdom_result[f"q_{level}"] < 0.05) & (
+                    kingdom_result[f"slope_{level}"] > 0
+                )
                 ax.hlines(
-                    kingdom_result[null].median(),
-                    position - 0.4 * width,
-                    position + 0.4 * width,
+                    kingdom_result[f"null_{level}"].median(),
+                    position - 0.45 * width,
+                    position + 0.45 * width,
                     colors="black",
                     linestyles=":",
                     linewidth=1.2,
+                    zorder=4,
                 )
-    ax.axhline(0, color="0.5", linewidth=0.6)
+            ax.scatter(
+                x[~significant],
+                r2[~significant],
+                s=5,
+                color=to_rgba(color, 0.35),
+                linewidths=0,
+            )
+            ax.scatter(
+                x[significant],
+                r2[significant],
+                s=9,
+                color=color,
+                edgecolors="black",
+                linewidths=0.4,
+                zorder=3,
+            )
+            ax.boxplot(
+                r2,
+                positions=[position],
+                widths=width * 0.9,
+                showfliers=False,
+                showcaps=False,
+                medianprops={"color": "black", "linewidth": 1.2},
+                zorder=2,
+            )
+            if (model, level) == ("same_genus", "cell"):
+                for genus in r2[significant].nlargest(N_LABELS).index:
+                    label = tex(genus) if "_gen" in genus else italic(genus)
+                    ax.annotate(
+                        label,
+                        (x[r2.index.get_loc(genus)], r2[genus]),
+                        xytext=(4, 0),
+                        textcoords="offset points",
+                        va="center",
+                        fontsize=7,
+                    )
     ax.set_xticks(range(len(columns)), [label for _, _, label in columns])
+    ax.set_xlim(-0.5, len(columns) - 0.5)
     ax.tick_params(axis="x", length=0)
     ax.set_ylabel("Out-of-sample $R^2$ per rhizosphere genus")
+    marker = {"linestyle": "", "marker": "o", "markersize": 3.5}
     fig.legend(
         handles=[
-            Patch(facecolor=to_rgba(color, 0.6), edgecolor="black", label=kingdom)
+            Line2D([], [], color=color, label=kingdom, markeredgewidth=0, **marker)
             for kingdom, color in KINGDOM_COLORS.items()
         ]
         + [
+            Line2D(
+                [],
+                [],
+                color="0.7",
+                markeredgecolor="black",
+                markeredgewidth=0.4,
+                label="Significant ($q < 0.05$)",
+                **marker,
+            ),
             Line2D(
                 [],
                 [],
@@ -252,10 +304,10 @@ def plot_coupling(results, path="FigML3_coupling.pdf"):
                 linestyle=":",
                 linewidth=1.2,
                 label="Median after permuting the plots",
-            )
+            ),
         ],
         loc="outside lower center",
-        ncols=len(KINGDOM_COLORS) + 1,
+        ncols=len(KINGDOM_COLORS) + 2,
     )
     fig.savefig(path)
     plt.close(fig)
