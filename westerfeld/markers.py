@@ -28,7 +28,7 @@ from _settings import (
     TAXONOMY,
     YEARS,
 )
-from _utils import italic, panel_labels, shap_direction, tex, tree_shap
+from _utils import genus_name, panel_labels, shap_direction, tex, tree_shap
 
 N_TREES = 500
 
@@ -45,8 +45,9 @@ def markers(df, top=20):
         accuracy and median predicted rhizosphere probability per habitat.
     signature : DataFrame
         Genera by mean |SHAP| on the training samples: direction (RH or FS
-        marker), rank in each test group and whether the genus is in the top
-        `top` and shifts in the same direction in every test group.
+        marker, empty for genera the forest never uses), rank in each test group
+        and whether the genus is in the top `top` and shifts in the same direction
+        in every test group.
     probabilities : DataFrame
         Predicted rhizosphere probability of every test sample.
     """
@@ -106,7 +107,7 @@ def markers(df, top=20):
     signature = pd.DataFrame(
         {
             "mean_abs_shap": np.abs(shap_values[train]).mean(axis=0),
-            "marker": np.where(direction > 0, "RH", "FS"),
+            "marker": pd.Series(direction, taxa).map({1: "RH", -1: "FS"}),
         },
         index=taxa,
     )
@@ -154,7 +155,7 @@ def plot_habitat_transfer(probabilities, transfer, path="FigML1_habitat_transfer
                 )
             auc = transfer[kingdom].set_index("group").loc[group, "auc"]
             if not np.isnan(auc):
-                ax.text(position, 1.07, f"{auc:.2f}", ha="center", va="center")
+                ax.text(position, 1.07, f"{auc:.3f}", ha="center", va="center")
         # Row label of the AUC values, left of the axes
         ax.text(
             -0.01,
@@ -197,15 +198,15 @@ def plot_habitat_transfer(probabilities, transfer, path="FigML1_habitat_transfer
 
 
 def genus_label(genus, conserved):
-    """Italic genus name, in two lines if long, with an asterisk if conserved."""
+    """Genus name, in two lines if long, with an asterisk if conserved."""
     parts = genus.split("-")
     middle = len(parts) // 2
     lines = (
         [genus]
-        if len(genus) <= 30
+        if len(genus) <= 30 or "_gen" in genus
         else ["-".join(parts[:middle]) + "-", "-".join(parts[middle:])]
     )
-    return "\n".join(italic(line) for line in lines) + (" *" if conserved else "")
+    return "\n".join(genus_name(line) for line in lines) + (" *" if conserved else "")
 
 
 def plot_habitat_signature(signatures, top=15, path="FigML2_habitat_signature.pdf"):
@@ -235,7 +236,7 @@ def plot_habitat_signature(signatures, top=15, path="FigML2_habitat_signature.pd
     panel_labels(axes)
     fig.legend(
         handles=[
-            Patch(color=color, label=f"Higher in {HABITAT_NAMES[habitat].lower()}")
+            Patch(color=color, label=f"Points to {HABITAT_NAMES[habitat].lower()}")
             for habitat, color in HABITAT_COLORS.items()
         ]
         + [Line2D([], [], linestyle="none", label="* Conserved marker")],

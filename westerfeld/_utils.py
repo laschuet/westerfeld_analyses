@@ -43,8 +43,10 @@ def tex(text):
     return str(text).translate(LATEX_SPECIAL)
 
 
-def italic(text):
-    return rf"\textit{{{tex(text)}}}"
+def genus_name(genus):
+    # Placeholders such as "Devosiaceae_gen" are not genus names and stay upright
+    is_placeholder = "_gen" in genus or "aceae_" in genus
+    return tex(genus) if is_placeholder else rf"\textit{{{tex(genus)}}}"
 
 
 def panel_labels(axes):

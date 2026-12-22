@@ -10,7 +10,7 @@ from _utils import (
     _parse_node_kingdom,
     calc_iou,
     edge_kingdom_type,
-    italic,
+    genus_name,
     panel_labels,
 )
 
@@ -443,7 +443,7 @@ def plot_common_only_detailed(
             + ("edge" if H.number_of_edges() == 1 else "edges")
         )
         texts = [
-            ax.text(*pos[node], italic(node.split(":")[-1]), fontsize=6)
+            ax.text(*pos[node], genus_name(node.split(":")[-1]), fontsize=6)
             for node in H.nodes
         ]
         adjust_text(

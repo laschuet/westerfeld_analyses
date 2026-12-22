@@ -40,7 +40,7 @@ from _settings import (
     SEED,
     TAXONOMY,
 )
-from _utils import center, italic, tex
+from _utils import center, genus_name
 
 N_TREES = 500
 # Rarefaction draws of the check at equal read depth
@@ -304,9 +304,8 @@ def plot_coupling(results, path="FigML3_coupling.pdf"):
             )
             if (model, level) == ("same_genus", "cell"):
                 for genus in r2[significant].nlargest(N_LABELS).index:
-                    label = tex(genus) if "_gen" in genus else italic(genus)
                     ax.annotate(
-                        label,
+                        genus_name(genus),
                         (x[r2.index.get_loc(genus)], r2[genus]),
                         xytext=(4, 0),
                         textcoords="offset points",
