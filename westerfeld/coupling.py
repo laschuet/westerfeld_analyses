@@ -20,8 +20,10 @@ from scipy.stats import false_discovery_control, spearmanr
 from sklearn.ensemble import RandomForestRegressor
 
 from _preparation import (
+    PLOT_COLUMNS,
     common_preparation,
     filter_prevalence,
+    low_phylum_flags,
     mclr,
     paired_samples,
     rarefy,
@@ -33,6 +35,7 @@ from _settings import (
     FIGURE_WIDTH,
     KINGDOM_COLORS,
     KINGDOMS,
+    LOW_PHYLUM,
     MIN_PREVALENCE,
     SEED,
     TAXONOMY,
@@ -168,6 +171,24 @@ def coupling(df, n_permutations=9999):
     return result.sort_values("same_genus_cell", ascending=False), len(plots)
 
 
+def same_genus_summary(df):
+    # Per level: median and upper tail of the `same_genus` R2
+    field_soil, rhizosphere, plots, levels = paired_genera(df)
+    for level, key in levels.items():
+        r2 = same_genus(
+            folds(key, plots["Block"].to_numpy()),
+            field_soil.to_numpy(),
+            rhizosphere.to_numpy(),
+        )
+        yield {
+            "Level": level,
+            "Plots": len(plots),
+            "Genera": len(r2),
+            "Median R2": np.median(r2),
+            "90th percentile R2": np.quantile(r2, 0.9),
+        }
+
+
 def equal_depth(counts):
     """
     `same_genus` with both kingdoms at the read depth of the shallower one
@@ -175,30 +196,45 @@ def equal_depth(counts):
     rarefaction seeds. One row per kingdom, level, and draw.
     """
     depth = min(rarefy(table).sum(axis=1).min() for table in counts.values())
-    rows = []
-    for kingdom, table in counts.items():
-        for seed in range(N_DRAWS):
-            field_soil, rhizosphere, plots, levels = paired_genera(
-                relative_abundances(rarefy(table, seed, depth))
-            )
-            for level, key in levels.items():
-                r2 = same_genus(
-                    folds(key, plots["Block"].to_numpy()),
-                    field_soil.to_numpy(),
-                    rhizosphere.to_numpy(),
-                )
-                rows.append(
-                    {
-                        "Kingdom": kingdom,
-                        "Level": level,
-                        "Seed": seed,
-                        "Reads": depth,
-                        "Genera": len(r2),
-                        "Median R2": np.median(r2),
-                        "90th percentile R2": np.quantile(r2, 0.9),
-                    }
-                )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(
+        {"Kingdom": kingdom, "Seed": seed, "Reads": depth, **row}
+        for kingdom, table in counts.items()
+        for seed in range(N_DRAWS)
+        for row in same_genus_summary(relative_abundances(rarefy(table, seed, depth)))
+    )
+
+
+def low_phylum_check(bacteria, abundances):
+    """
+    `same_genus` without the plots in which only one of the two bacterial samples
+    has a low share of the phylum in LOW_PHYLUM, and without the genera of this
+    phylum. `bacteria` is the long table, `abundances` the relative abundances per
+    kingdom. One row per kingdom, data set, and level.
+    """
+    phylum, _ = LOW_PHYLUM["Bacteria"]
+    n_flags = low_phylum_flags(bacteria, "Bacteria").groupby(PLOT_COLUMNS).nunique()
+    mismatched = n_flags.index[n_flags == 2]
+    genera = bacteria.loc[bacteria["Phylum"] == phylum, TAXONOMY].unique()
+
+    data_sets = []
+    for kingdom, df in abundances.items():
+        plots = pd.MultiIndex.from_frame(df.index.to_frame()[PLOT_COLUMNS])
+        data_sets += [
+            (kingdom, "All plots", df),
+            (kingdom, "Without mismatched plots", df[~plots.isin(mismatched)]),
+        ]
+    data_sets.append(
+        (
+            "Bacteria",
+            f"Without {phylum}",
+            abundances["Bacteria"].drop(columns=genera, errors="ignore"),
+        )
+    )
+    return pd.DataFrame(
+        {"Kingdom": kingdom, "Data": name, **row}
+        for kingdom, name, df in data_sets
+        for row in same_genus_summary(df)
+    )
 
 
 def plot_coupling(results, path="FigML3_coupling.pdf"):
@@ -320,13 +356,14 @@ def main():
 
     plt.rcParams.update(FIGURE_STYLE)
 
-    counts = {
-        kingdom: taxa_table(common_preparation(kingdom), TAXONOMY)
-        for kingdom in KINGDOMS
+    tables = {kingdom: common_preparation(kingdom) for kingdom in KINGDOMS}
+    counts = {kingdom: taxa_table(tables[kingdom], TAXONOMY) for kingdom in KINGDOMS}
+    abundances = {
+        kingdom: relative_abundances(rarefy(counts[kingdom])) for kingdom in KINGDOMS
     }
     results = {}
     for kingdom in KINGDOMS:
-        results[kingdom] = coupling(relative_abundances(rarefy(counts[kingdom])))
+        results[kingdom] = coupling(abundances[kingdom])
         kingdom_result, n_plots = results[kingdom]
         print(f"\n{kingdom}: {n_plots} paired plots, {len(kingdom_result)} genera")
         print("Median R2:")
@@ -363,10 +400,15 @@ def main():
         .to_string()
     )
 
+    low_phylum = low_phylum_check(tables["Bacteria"], abundances)
+    print("\nSame genus without mismatched plots or the low phylum:")
+    print(low_phylum.round(3).to_string(index=False))
+
     with pd.ExcelWriter("coupling.xlsx") as writer:
         for kingdom in KINGDOMS:
             results[kingdom][0].to_excel(writer, sheet_name=kingdom)
         depths.to_excel(writer, sheet_name="Equal depth", index=False)
+        low_phylum.to_excel(writer, sheet_name="Low phylum", index=False)
 
     plot_coupling(results)
 
