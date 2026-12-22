@@ -17,7 +17,7 @@ import pandas as pd
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from scipy.stats import spearmanr
+from scipy.stats import false_discovery_control, spearmanr
 from sklearn.ensemble import RandomForestRegressor
 
 from _preparation import (
@@ -42,7 +42,7 @@ from _utils import center
 N_TREES = 500
 
 
-def coupling(df, n_permutations=99):
+def coupling(df, n_permutations=9999):
     """
     Predict each rhizosphere genus from the field soil sample of the same plot.
 
@@ -54,8 +54,9 @@ def coupling(df, n_permutations=99):
     Models: `same_genus` (linear regression on the same genus in the field
     soil) at both levels, `community` (random forest on all field soil genera)
     at the group level. For `same_genus`, the field soil samples are permuted
-    between plots of the same group or cell; `p_<level>` is the share of
-    permutations with an R2 at least as high as observed.
+    between plots of the same group or cell (see `exchangeable`); `p_<level>` is
+    the share of permutations with an R2 at least as high as observed, and
+    `q_<level>` its Benjamini-Hochberg correction for the number of genera.
     """
     fs_abundances, rh_abundances, plots = paired_samples(df)
     taxa = filter_prevalence(fs_abundances, MIN_PREVALENCE).columns.intersection(
@@ -70,17 +71,36 @@ def coupling(df, n_permutations=99):
     }
     rng = np.random.default_rng(SEED)
 
-    def same_genus(key, field_soil):
-        sse, sse_baseline = np.zeros(len(taxa)), np.zeros(len(taxa))
+    def folds(key):
+        # Per block: training plots and the matrix that centers on their means
         for block in np.unique(blocks):
-            train, test = blocks != block, blocks == block
-            rh_centered, _ = center(rhizosphere, key, train)
-            fs_centered, _ = center(field_soil, key, train)
+            train = blocks != block
+            yield train, center(np.eye(len(key)), key, train)[0]
+
+    def exchangeable(level):
+        # Rows (beneficials x plots) of the plots that swap field soil samples.
+        # Grain maize has two plots per treatment and block, which only swap
+        # within the block. Samples with and without BMs of a plot stay together.
+        columns = ["Experimental_Year", "Crop", "Maize_Block"]
+        if level == "cell":
+            columns.append("Treatment")
+        maize_block = plots["Block"].where(plots["Crop"] == "Grain maize", "")
+        for _, members in plots.assign(Maize_Block=maize_block).groupby(columns):
+            rows = members.sort_values(["Beneficial", "Treatment", "Replicate"]).index
+            yield rows.to_numpy().reshape(members["Beneficial"].nunique(), -1)
+
+    def same_genus(folds, field_soil):
+        sse, sse_baseline = np.zeros(len(taxa)), np.zeros(len(taxa))
+        for train, centering in folds:
+            rh_centered = centering @ rhizosphere
+            fs_centered = centering @ field_soil
             slope = (fs_centered[train] * rh_centered[train]).sum(axis=0) / (
                 fs_centered[train] ** 2
             ).sum(axis=0)
-            sse += ((rh_centered[test] - slope * fs_centered[test]) ** 2).sum(axis=0)
-            sse_baseline += (rh_centered[test] ** 2).sum(axis=0)
+            sse += ((rh_centered[~train] - slope * fs_centered[~train]) ** 2).sum(
+                axis=0
+            )
+            sse_baseline += (rh_centered[~train] ** 2).sum(axis=0)
         return 1 - sse / sse_baseline
 
     def community(key):
@@ -105,19 +125,20 @@ def coupling(df, n_permutations=99):
 
     result = pd.DataFrame(index=taxa)
     for level, key in levels.items():
-        observed = same_genus(key, field_soil)
+        level_folds = list(folds(key))
+        observed = same_genus(level_folds, field_soil)
         result[f"same_genus_{level}"] = observed
-        null = []
-        for _ in range(n_permutations):
+        swaps = list(exchangeable(level))
+        null = np.empty((n_permutations, len(taxa)))
+        for permutation in null:
             order = np.arange(len(key))
-            for value in np.unique(key):
-                members = np.where(key == value)[0]
-                order[members] = rng.permutation(members)
-            null.append(same_genus(key, field_soil[order]))
+            for rows in swaps:
+                order[rows] = rows[:, rng.permutation(rows.shape[1])]
+            permutation[:] = same_genus(level_folds, field_soil[order])
         result[f"null_{level}"] = np.median(null, axis=0)
-        result[f"p_{level}"] = (1 + (np.array(null) >= observed).sum(axis=0)) / (
-            1 + n_permutations
-        )
+        p_values = (1 + (null >= observed).sum(axis=0)) / (1 + n_permutations)
+        result[f"p_{level}"] = p_values
+        result[f"q_{level}"] = false_discovery_control(p_values)
     result["community_group"] = community(levels["group"])
     # Rhizosphere enrichment: mean paired difference RH - FS (mCLR)
     result["rh_enrichment"] = (rhizosphere - field_soil).mean(axis=0)
@@ -214,8 +235,8 @@ def main():
             .round(3)
             .to_string()
         )
-        print("Share of genera with permutation p < 0.05:")
-        print((kingdom_result.filter(regex="^p_") < 0.05).mean().round(3).to_string())
+        print("Genera with permutation p < 0.05 and corrected q < 0.05:")
+        print((kingdom_result.filter(regex="^[pq]_") < 0.05).sum().to_string())
         print(kingdom_result.head(10).round(3).to_string())
         rho = spearmanr(
             kingdom_result["same_genus_group"], kingdom_result["rh_enrichment"]
