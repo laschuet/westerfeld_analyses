@@ -11,10 +11,12 @@ from skbio.stats.distance import (
 from skbio.stats.distance import (
     permdisp as skbio_permdisp,
 )
+from skbio.stats.ordination import pcoa
 from sklearn.manifold import TSNE, trustworthiness
 from sklearn.metrics.pairwise import pairwise_distances
 
 from _preparation import (
+    PLOT_COLUMNS,
     common_preparation,
     habitat_groups,
     rarefied_taxa_table,
@@ -74,37 +76,65 @@ def _distance_matrix(df_relative):
     return DistanceMatrix(distances, ids)
 
 
-def permanova(df_relative, factor, permutations=999, seed=SEED):
+def _paired_test(test, df_relative, permutations, seed):
     """
-    PERMANOVA: does community composition differ across the groups of `factor`
-    (an experimental factor in the sample index)?
+    Test of habitat (`test`: test result for given habitat labels). The labels are
+    only permuted within the plots, because the field soil and the rhizosphere
+    sample of a plot are not independent. Samples without a partner keep theirs.
+    """
+    metadata = df_relative.index.to_frame(index=False)
+    habitat = metadata["Habitat"].to_numpy()
+    other = np.where(habitat == HABITATS[0], HABITATS[1], HABITATS[0])
+    plots = metadata.groupby(PLOT_COLUMNS)["Habitat"]
+    plot, paired = plots.ngroup().to_numpy(), (plots.transform("size") == 2).to_numpy()
+
+    result = test(habitat)
+    rng = np.random.default_rng(seed)
+    exceeding = 0
+    for _ in range(permutations):
+        swapped = rng.integers(2, size=plot.max() + 1).astype(bool)[plot] & paired
+        permuted = test(np.where(swapped, other, habitat))
+        exceeding += permuted["test statistic"] >= result["test statistic"]
+    result["p-value"] = (exceeding + 1) / (permutations + 1)
+    result["number of permutations"] = permutations
+    return result
+
+
+def permanova(df_relative, permutations=999, seed=SEED):
+    """
+    PERMANOVA: does community composition differ between the habitats?
 
     Runs on the full Bray-Curtis distances of the relative abundances -- the same
-    dissimilarities the ordination visualizes, NOT the lossy 2D embedding.
+    dissimilarities the ordination visualizes, NOT the lossy 2D embedding. See
+    `_paired_test` for the permutations.
     """
-    grouping = df_relative.index.get_level_values(factor).to_numpy()
-    return skbio_permanova(
-        _distance_matrix(df_relative), grouping, permutations=permutations, seed=seed
+    distances = _distance_matrix(df_relative)
+    return _paired_test(
+        lambda habitat: skbio_permanova(distances, habitat, permutations=0),
+        df_relative,
+        permutations,
+        seed,
     )
 
 
-def permdisp(df_relative, factor, test="median", permutations=999, seed=SEED):
+def permdisp(df_relative, permutations=999, seed=SEED):
     """
-    PERMDISP / betadisper: do the groups of `factor` differ in multivariate
-    dispersion (spread around their centroid)?
+    PERMDISP / betadisper: do the habitats differ in multivariate dispersion
+    (spread around their centroid)?
 
     The companion to PERMANOVA: a significant PERMANOVA can stem from a centroid
-    shift (location), unequal dispersion, or both. A non-significant PERMDISP
-    supports reading the PERMANOVA result as a genuine location difference.
-    Runs on the full Bray-Curtis distances of the relative abundances.
+    shift (location), unequal dispersion, or both. Runs on the principal
+    coordinates of the full Bray-Curtis distances. See `_paired_test` for the
+    permutations.
     """
-    grouping = df_relative.index.get_level_values(factor).to_numpy()
-    return skbio_permdisp(
-        _distance_matrix(df_relative),
-        grouping,
-        test=test,
-        permutations=permutations,
-        seed=seed,
+    coordinates = pcoa(_distance_matrix(df_relative))
+    return _paired_test(
+        lambda habitat: skbio_permdisp(
+            coordinates, habitat, test="centroid", permutations=0
+        ),
+        df_relative,
+        permutations,
+        seed,
     )
 
 
@@ -126,7 +156,7 @@ def habitat_validation(df_relative):
     rows = []
     for group, metadata in habitat_groups(df_relative).groupby("Group"):
         df_group = df_relative.iloc[metadata.index]
-        permanova_result = permanova(df_group, "Habitat")
+        permanova_result = permanova(df_group)
         sizes = metadata["Habitat"].value_counts()
         rows.append(
             {
@@ -137,7 +167,7 @@ def habitat_validation(df_relative):
                 },
                 "R^2": permanova_r2(permanova_result),
                 "p PERMANOVA": permanova_result["p-value"],
-                "p PERMDISP": permdisp(df_group, "Habitat", test="centroid")["p-value"],
+                "p PERMDISP": permdisp(df_group)["p-value"],
             }
         )
     return pd.DataFrame(rows)
@@ -412,8 +442,8 @@ def main():
         all_results[type_label] = result
 
         all_stats[type_label] = (
-            permanova(prepared[type_label], "Habitat"),
-            permdisp(prepared[type_label], "Habitat", test="centroid"),
+            permanova(prepared[type_label]),
+            permdisp(prepared[type_label]),
         )
 
     plot_ordination_multi(all_results, all_stats, "Habitat", "Crop")
