@@ -299,11 +299,11 @@ def precrop(row):
         return "Winter barley"
 
 
-def rarefy(df, seed=SEED):
+def rarefy(df, seed=SEED, depth=None):
     """
     Perform rarefaction: remove samples with fewer than MIN_READS reads, then
-    subsample the reads of every remaining sample without replacement to the
-    read count of the smallest remaining sample.
+    subsample the reads of every remaining sample without replacement to `depth`
+    or, by default, to the read count of the smallest remaining sample.
 
     Parameters
     ----------
@@ -311,6 +311,8 @@ def rarefy(df, seed=SEED):
         Absolute abundances.
     seed : int, optional
         Seed of the random subsampling.
+    depth : int, optional
+        Reads per sample, at most the read count of the smallest remaining sample.
 
     Returns
     -------
@@ -325,7 +327,7 @@ def rarefy(df, seed=SEED):
             f"{MIN_READS} reads: {sorted(sample_totals[too_shallow])}"
         )
     df = df.loc[~too_shallow]
-    sample_total = df.sum(axis=1).min()
+    sample_total = depth or df.sum(axis=1).min()
 
     rng = np.random.default_rng(seed)
     for i, counts in enumerate(df.to_numpy()):

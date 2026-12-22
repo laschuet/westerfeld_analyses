@@ -25,8 +25,9 @@ from _preparation import (
     filter_prevalence,
     mclr,
     paired_samples,
-    rarefied_taxa_table,
+    rarefy,
     relative_abundances,
+    taxa_table,
 )
 from _settings import (
     FIGURE_STYLE,
@@ -40,11 +41,48 @@ from _settings import (
 from _utils import center
 
 N_TREES = 500
+# Rarefaction draws of the check at equal read depth
+N_DRAWS = 20
 
 
 def slope(x, y):
     # Per column of centered data
     return (x * y).sum(axis=0) / (x**2).sum(axis=0)
+
+
+def paired_genera(df):
+    """
+    Genera present in both habitats (see MIN_PREVALENCE), mCLR-transformed, of the
+    paired field soil and rhizosphere samples, and the plots with their levels.
+    """
+    fs_abundances, rh_abundances, plots = paired_samples(df)
+    taxa = filter_prevalence(fs_abundances, MIN_PREVALENCE).columns.intersection(
+        filter_prevalence(rh_abundances, MIN_PREVALENCE).columns
+    )
+    levels = {
+        "group": plots["Group"].to_numpy(),
+        "cell": (plots["Group"] + " " + plots["Treatment"]).to_numpy(),
+    }
+    return mclr(fs_abundances[taxa]), mclr(rh_abundances[taxa]), plots, levels
+
+
+def folds(key, blocks):
+    # Per block: training plots and the matrix that centers on their means
+    for block in np.unique(blocks):
+        train = blocks != block
+        yield train, center(np.eye(len(key)), key, train)[0]
+
+
+def same_genus(folds, field_soil, rhizosphere):
+    # Out-of-sample R2 per genus, predicted from the same genus in the field soil
+    sse, sse_baseline = 0, 0
+    for train, centering in folds:
+        rh_centered = centering @ rhizosphere
+        fs_centered = centering @ field_soil
+        prediction = fs_centered[~train] * slope(fs_centered[train], rh_centered[train])
+        sse += ((rh_centered[~train] - prediction) ** 2).sum(axis=0)
+        sse_baseline += (rh_centered[~train] ** 2).sum(axis=0)
+    return 1 - sse / sse_baseline
 
 
 def coupling(df, n_permutations=9999):
@@ -64,24 +102,11 @@ def coupling(df, n_permutations=9999):
     for the number of genera. `slope_<level>` is the slope over all plots. Only a
     positive slope means that a genus follows the field soil.
     """
-    fs_abundances, rh_abundances, plots = paired_samples(df)
-    taxa = filter_prevalence(fs_abundances, MIN_PREVALENCE).columns.intersection(
-        filter_prevalence(rh_abundances, MIN_PREVALENCE).columns
-    )
-    field_soil = mclr(fs_abundances[taxa]).to_numpy()
-    rhizosphere = mclr(rh_abundances[taxa]).to_numpy()
+    field_soil, rhizosphere, plots, levels = paired_genera(df)
+    taxa = field_soil.columns
+    field_soil, rhizosphere = field_soil.to_numpy(), rhizosphere.to_numpy()
     blocks = plots["Block"].to_numpy()
-    levels = {
-        "group": plots["Group"].to_numpy(),
-        "cell": (plots["Group"] + " " + plots["Treatment"]).to_numpy(),
-    }
     rng = np.random.default_rng(SEED)
-
-    def folds(key):
-        # Per block: training plots and the matrix that centers on their means
-        for block in np.unique(blocks):
-            train = blocks != block
-            yield train, center(np.eye(len(key)), key, train)[0]
 
     def exchangeable(level):
         # Rows (beneficials x plots) of the plots that swap field soil samples.
@@ -94,18 +119,6 @@ def coupling(df, n_permutations=9999):
         for _, members in plots.assign(Maize_Block=maize_block).groupby(columns):
             rows = members.sort_values(["Beneficial", "Treatment", "Replicate"]).index
             yield rows.to_numpy().reshape(members["Beneficial"].nunique(), -1)
-
-    def same_genus(folds, field_soil):
-        sse, sse_baseline = np.zeros(len(taxa)), np.zeros(len(taxa))
-        for train, centering in folds:
-            rh_centered = centering @ rhizosphere
-            fs_centered = centering @ field_soil
-            prediction = fs_centered[~train] * slope(
-                fs_centered[train], rh_centered[train]
-            )
-            sse += ((rh_centered[~train] - prediction) ** 2).sum(axis=0)
-            sse_baseline += (rh_centered[~train] ** 2).sum(axis=0)
-        return 1 - sse / sse_baseline
 
     def community(key):
         sse, sse_baseline = np.zeros(len(taxa)), np.zeros(len(taxa))
@@ -129,8 +142,8 @@ def coupling(df, n_permutations=9999):
 
     result = pd.DataFrame(index=taxa)
     for level, key in levels.items():
-        level_folds = list(folds(key))
-        observed = same_genus(level_folds, field_soil)
+        level_folds = list(folds(key, blocks))
+        observed = same_genus(level_folds, field_soil, rhizosphere)
         result[f"same_genus_{level}"] = observed
         every = np.full(len(key), True)
         result[f"slope_{level}"] = slope(
@@ -142,7 +155,7 @@ def coupling(df, n_permutations=9999):
             order = np.arange(len(key))
             for rows in swaps:
                 order[rows] = rows[:, rng.permutation(rows.shape[1])]
-            permutation[:] = same_genus(level_folds, field_soil[order])
+            permutation[:] = same_genus(level_folds, field_soil[order], rhizosphere)
         result[f"null_{level}"] = np.median(null, axis=0)
         p_values = (1 + (null >= observed).sum(axis=0)) / (1 + n_permutations)
         result[f"p_{level}"] = p_values
@@ -150,8 +163,41 @@ def coupling(df, n_permutations=9999):
         result[f"community_{level}"] = community(key)
     # Rhizosphere enrichment: mean paired difference RH - FS (mCLR)
     result["rh_enrichment"] = (rhizosphere - field_soil).mean(axis=0)
-    result["rh_prevalence"] = (rh_abundances[taxa] > 0).mean().to_numpy()
+    result["rh_prevalence"] = (rhizosphere > 0).mean(axis=0)
     return result.sort_values("same_genus_cell", ascending=False), len(plots)
+
+
+def equal_depth(counts):
+    """
+    `same_genus` with both kingdoms at the read depth of the shallower one
+    (`counts`: {kingdom: absolute abundances}), N_DRAWS times with different
+    rarefaction seeds. One row per kingdom, level, and draw.
+    """
+    depth = min(rarefy(table).sum(axis=1).min() for table in counts.values())
+    rows = []
+    for kingdom, table in counts.items():
+        for seed in range(N_DRAWS):
+            field_soil, rhizosphere, plots, levels = paired_genera(
+                relative_abundances(rarefy(table, seed, depth))
+            )
+            for level, key in levels.items():
+                r2 = same_genus(
+                    folds(key, plots["Block"].to_numpy()),
+                    field_soil.to_numpy(),
+                    rhizosphere.to_numpy(),
+                )
+                rows.append(
+                    {
+                        "Kingdom": kingdom,
+                        "Level": level,
+                        "Seed": seed,
+                        "Reads": depth,
+                        "Genera": len(r2),
+                        "Median R2": np.median(r2),
+                        "90th percentile R2": np.quantile(r2, 0.9),
+                    }
+                )
+    return pd.DataFrame(rows)
 
 
 def plot_coupling(results, path="FigML3_coupling.pdf"):
@@ -222,12 +268,13 @@ def main():
 
     plt.rcParams.update(FIGURE_STYLE)
 
+    counts = {
+        kingdom: taxa_table(common_preparation(kingdom), TAXONOMY)
+        for kingdom in KINGDOMS
+    }
     results = {}
     for kingdom in KINGDOMS:
-        df = relative_abundances(
-            rarefied_taxa_table(common_preparation(kingdom), TAXONOMY)
-        )
-        results[kingdom] = coupling(df)
+        results[kingdom] = coupling(relative_abundances(rarefy(counts[kingdom])))
         kingdom_result, n_plots = results[kingdom]
         print(f"\n{kingdom}: {n_plots} paired plots, {len(kingdom_result)} genera")
         print("Median R2:")
@@ -253,9 +300,21 @@ def main():
         )[0]
         print(f"Spearman(coupling, RH enrichment) = {rho:.2f}")
 
+    depths = equal_depth(counts)
+    print(f"\nSame genus at equal read depth, {N_DRAWS} draws:")
+    print(
+        depths.groupby(["Kingdom", "Level", "Reads"])[
+            ["Genera", "Median R2", "90th percentile R2"]
+        ]
+        .agg(["min", "median", "max"])
+        .round(3)
+        .to_string()
+    )
+
     with pd.ExcelWriter("coupling.xlsx") as writer:
         for kingdom in KINGDOMS:
             results[kingdom][0].to_excel(writer, sheet_name=kingdom)
+        depths.to_excel(writer, sheet_name="Equal depth", index=False)
 
     plot_coupling(results)
 
