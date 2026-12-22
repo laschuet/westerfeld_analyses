@@ -30,7 +30,7 @@ The results are written to the current directory.
 
 | Script | Analysis | Results |
 |---|---|---|
-| `ordination.py` | t-SNE, PERMANOVA, PERMDISP | `Fig1_*`, `FigS1_*`, `ordination_*` |
+| `ordination.py` | t-SNE, PCoA, PERMANOVA, PERMDISP | `Fig1_*`, `FigS1_*`, `FigS2_*`, `ordination_*` |
 | `ncm.py` | Neutral community model | `Fig2_*`, `Fig3_*`, `ncm_*` |
 | `cooccurrence.py` | Co-occurrence networks | `Fig4_*`, `Fig5_*`, `cooccurrence*`, `common_edges.xlsx` |
 | `markers.py` | Habitat classification and marker genera | `FigML1_*`, `FigML2_*`, `markers.xlsx` |

@@ -49,9 +49,11 @@ class OrdinationResult:
     type_label: str
     # Embedding rows = samples (indexed by EXPERIMENT_COLUMNS metadata), columns = ["x", "y"].
     embedding: pd.DataFrame
-    perplexity: float
-    kl_divergence: float
-    trustworthiness: float
+    axis_labels: tuple
+    # t-SNE only
+    perplexity: float | None = None
+    kl_divergence: float | None = None
+    trustworthiness: float | None = None
 
 
 def _prepare_relative_abundances(
@@ -239,9 +241,27 @@ def ordination(type_label, df_relative, perplexity):
     return OrdinationResult(
         type_label=type_label,
         embedding=embedding_df,
+        axis_labels=("t-SNE 1", "t-SNE 2"),
         perplexity=perplexity,
         kl_divergence=kl_divergence,
         trustworthiness=trust,
+    )
+
+
+def principal_coordinates(type_label, df_relative):
+    """
+    First two principal coordinates (PCoA) of the Bray-Curtis distances, on which
+    `permdisp` runs. Unlike in the t-SNE, distances between samples are to scale.
+    """
+    result = pcoa(_distance_matrix(df_relative))
+    embedding = result.samples.iloc[:, :2].set_axis(["x", "y"], axis=1)
+    return OrdinationResult(
+        type_label=type_label,
+        embedding=embedding.set_index(df_relative.index),
+        axis_labels=tuple(
+            rf"PCo {axis} ({100 * share:.1f}\%)"
+            for axis, share in enumerate(result.proportion_explained.iloc[:2], 1)
+        ),
     )
 
 
@@ -274,12 +294,13 @@ def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.pdf"):
 
 
 def plot_ordination_multi(
-    results, stats, color_by, marker_by=None, path="Fig1_ordination_combined.pdf"
+    results, color_by, marker_by=None, stats=None, path="Fig1_ordination_combined.pdf"
 ):
     """
-    Scatter the t-SNE embedding for multiple type labels side by side.
+    Scatter the t-SNE or PCoA embedding for multiple type labels side by side.
     `results` is a dictionary: {'Bacteria': result_obj, 'Fungi': result_obj}
-    `stats` is a dictionary: {'Bacteria': (permanova_res, permdisp_res), ...}
+    `stats` is None or a dictionary: {'Bacteria': (permanova_res, permdisp_res), ...}
+    In the PCoA, a line links the samples of a plot.
     """
     fig, axes = plt.subplots(
         1, len(results), figsize=(FIGURE_WIDTH, 0.46 * FIGURE_WIDTH)
@@ -316,13 +337,20 @@ def plot_ordination_multi(
         y = result.embedding["y"].to_numpy()
         color_values = result.embedding.index.get_level_values(color_by)
 
-        perm_res, disp_res = stats[type_label]
-        ax.set_title(f"{type_label} ($n = {len(x)}$, perplexity ${result.perplexity}$)")
-        ax.set_xlabel("t-SNE 1")
-        ax.set_ylabel("t-SNE 2")
-        # t-SNE coordinates have no units
-        ax.set_xticks([])
-        ax.set_yticks([])
+        ax.set_xlabel(result.axis_labels[0])
+        ax.set_ylabel(result.axis_labels[1])
+        if result.perplexity is None:
+            ax.set_title(f"{type_label} ($n = {len(x)}$)")
+            ax.set_aspect("equal", adjustable="datalim")
+            for _, plot in result.embedding.groupby(level=PLOT_COLUMNS):
+                ax.plot(plot["x"], plot["y"], color="0.8", linewidth=0.5, zorder=0)
+        else:
+            ax.set_title(
+                f"{type_label} ($n = {len(x)}$, perplexity ${result.perplexity}$)"
+            )
+            # t-SNE coordinates have no units
+            ax.set_xticks([])
+            ax.set_yticks([])
 
         marker_values = (
             None
@@ -344,18 +372,20 @@ def plot_ordination_multi(
                     linewidths=0.3,
                 )
 
-        # The statistics as a legend without handles, placed where no points are
-        ax.legend(
-            [Line2D([], [], linestyle="none")] * 2,
-            [
-                f"PERMANOVA: $R^2 = {permanova_r2(perm_res):.2f}$, "
-                + p_value(perm_res["p-value"]),
-                f"PERMDISP: {p_value(disp_res['p-value'])}",
-            ],
-            loc="best",
-            handlelength=0,
-            handletextpad=0,
-        )
+        if stats is not None:
+            perm_res, disp_res = stats[type_label]
+            # As a legend without handles, placed where no points are
+            ax.legend(
+                [Line2D([], [], linestyle="none")] * 2,
+                [
+                    f"PERMANOVA: $R^2 = {permanova_r2(perm_res):.2f}$, "
+                    + p_value(perm_res["p-value"]),
+                    f"PERMDISP: {p_value(disp_res['p-value'])}",
+                ],
+                loc="best",
+                handlelength=0,
+                handletextpad=0,
+            )
 
     def header(text):
         return Line2D([], [], linestyle="none", label=f"{text}:")
@@ -446,7 +476,16 @@ def main():
             permdisp(prepared[type_label]),
         )
 
-    plot_ordination_multi(all_results, all_stats, "Habitat", "Crop")
+    plot_ordination_multi(all_results, "Habitat", "Crop", all_stats)
+    plot_ordination_multi(
+        {
+            type_label: principal_coordinates(type_label, prepared[type_label])
+            for type_label in KINGDOMS
+        },
+        "Habitat",
+        "Crop",
+        path="FigS2_pcoa.pdf",
+    )
 
     # Validation: habitat effect in every group with both habitats, with all
     # samples rarefied together as in the machine-learning analyses.
