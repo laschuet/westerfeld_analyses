@@ -289,7 +289,10 @@ def precrop(row):
     if row["Crop"] == "Winter wheat 1":
         return "Grain maize"
     elif row["Crop"] == "Winter wheat 2":
-        return "Winter rapeseed "
+        # The ploughed plots of 2018 had summer rapeseed in the year before
+        if row["Experimental_Year"] == 2018 and row["Tillage"] == "Plough":
+            return "Summer rapeseed"
+        return "Winter rapeseed"
     elif row["Crop"] == "Grain maize":
         return "Winter wheat 2"
     else:
