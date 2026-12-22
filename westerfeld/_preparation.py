@@ -260,16 +260,13 @@ def prepare_bacteria():
 
 
 def treatment(row):
-    if row["Tillage"] == "Cultivator":
-        if row["Fertilization"] == "extensive":
-            return "CT-EXT"
-        else:
-            return "CT-INT"
-    else:
-        if row["Fertilization"] == "extensive":
-            return "MP-EXT"
-        else:
-            return "MP-INT"
+    mapping = {
+        ("Cultivator", "extensive"): "CT-EXT",
+        ("Cultivator", "intensive"): "CT-INT",
+        ("Plough", "extensive"): "MP-EXT",
+        ("Plough", "intensive"): "MP-INT",
+    }
+    return mapping[row["Tillage"], row["Fertilization"]]
 
 
 def replicate(row):
@@ -282,6 +279,7 @@ def replicate(row):
         elif row["Experimental_Year"] in [2020, 2021]:
             mapping_2020_2021 = {"A2": "Rep1", "A3": "Rep2", "B1": "Rep3", "B2": "Rep4"}
             return mapping_2020_2021[plot]
+        raise ValueError(f"Unknown maize plots in {row['Experimental_Year']}")
     else:
         mapping_rest = {"A": "Rep1", "B": "Rep2", "C": "Rep3", "D": "Rep4"}
         return mapping_rest[row["Block"]]
@@ -415,7 +413,14 @@ def common_preparation(
             "BioProject",
             "Species",
         ]
+    # Two samples with the same plot, habitat, and date would be summed below
+    identifiers = df.columns.difference(["Fungi_ID", "Bacteria_ID", "Value_abs"])
+    if df.duplicated(identifiers).any():
+        raise ValueError("Several samples of the same plot, habitat, and date.")
     df = df.drop(columns=drop_columns)
+    # Rows with missing values would be dropped below
+    if df.isna().any(axis=None):
+        raise ValueError("Rows without a match in the joined tables.")
     print("DONE")
 
     # Bacterial data also contain Archaea which might be unwanted
@@ -460,7 +465,11 @@ def common_preparation(
     df["Replicate"] = df.apply(replicate, axis=1)
     # In all crops except grain maize, the species appear three times (3 replications in each block).
     # However, it was only sampled once in each block, so duplicates must be removed.
-    df = df.drop(columns="Replication").drop_duplicates()
+    df = df.drop(columns="Replication")
+    copies = df[df["Crop"] != "Grain maize"].value_counts()
+    if (copies != 3).any():
+        raise ValueError("The three replications of a block differ.")
+    df = df.drop_duplicates()
     print("DONE")
 
     print("Add column Treatment...", end="")
