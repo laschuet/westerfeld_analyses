@@ -605,5 +605,5 @@ def paired_samples(df):
     return (
         df.iloc[fs["row"]].reset_index(drop=True),
         df.iloc[rh["row"]].reset_index(drop=True),
-        fs[["Group", "Tillage", "Fertilization"]].reset_index(),
+        fs[["Group", "Block", "Tillage", "Fertilization"]].reset_index(),
     )

@@ -63,7 +63,7 @@ def coupling(df, n_permutations=99):
     )
     field_soil = mclr(fs_abundances[taxa]).to_numpy()
     rhizosphere = mclr(rh_abundances[taxa]).to_numpy()
-    blocks = plots["Replicate"].to_numpy()
+    blocks = plots["Block"].to_numpy()
     levels = {
         "group": plots["Group"].to_numpy(),
         "cell": (plots["Group"] + " " + plots["Treatment"]).to_numpy(),
