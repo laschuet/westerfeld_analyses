@@ -15,6 +15,7 @@ EXPERIMENT_COLUMNS = [
     "Date",
     "Crop",
     "Replicate",
+    "Block",
     "Tillage",
     "Fertilization",
     "Treatment",
@@ -273,12 +274,14 @@ def treatment(row):
 
 def replicate(row):
     if row["Crop"] == "Grain maize":
+        # Sampled only in blocks A and B, in two of the three replications each
+        plot = row["Block"] + str(row["Replication"])
         if row["Experimental_Year"] == 2019:
             mapping_2019 = {"A1": "Rep1", "A3": "Rep2", "B1": "Rep3", "B3": "Rep4"}
-            return mapping_2019[row["Block"]]
+            return mapping_2019[plot]
         elif row["Experimental_Year"] in [2020, 2021]:
             mapping_2020_2021 = {"A2": "Rep1", "A3": "Rep2", "B1": "Rep3", "B2": "Rep4"}
-            return mapping_2020_2021[row["Block"]]
+            return mapping_2020_2021[plot]
     else:
         mapping_rest = {"A": "Rep1", "B": "Rep2", "C": "Rep3", "D": "Rep4"}
         return mapping_rest[row["Block"]]
@@ -454,15 +457,10 @@ def common_preparation(
     print("DONE")
 
     print("Add column Replicate (Rep1 to Rep4)...", end="")
-    # For grain maize, a sampling was performend only in blocks A & B.
-    # Add replication to column "Block".
-    df.loc[df["Crop"] == "Grain maize", "Block"] = df["Block"] + df[
-        "Replication"
-    ].astype(str)
     df["Replicate"] = df.apply(replicate, axis=1)
     # In all crops except grain maize, the species appear three times (3 replications in each block).
     # However, it was only sampled once in each block, so duplicates must be removed.
-    df = df.drop(columns=["Block", "Replication"]).drop_duplicates()
+    df = df.drop(columns="Replication").drop_duplicates()
     print("DONE")
 
     print("Add column Treatment...", end="")
