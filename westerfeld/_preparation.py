@@ -415,6 +415,11 @@ def common_preparation(
     df = df.drop(columns=drop_columns)
     print("DONE")
 
+    # Bacterial data also contain Archaea which might be unwanted
+    print("Keep only the selected kingdom...", end="")
+    df = df[df["Kingdom"] == kingdom]
+    print("DONE")
+
     if kingdom == "Bacteria":
         print("Fix a wrong taxonomic ranking...")
         df.loc[df["Order"] == "Burkholderiales", "Class"] = "Betaproteobacteria"
