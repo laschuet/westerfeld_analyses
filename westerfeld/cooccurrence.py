@@ -104,10 +104,17 @@ def _build_taxon_lookup(df_long, taxonomy, kingdom, habitat):
     )
 
 
+def testable_edges(graphs):
+    # Edges per graph whose taxa passed the prevalence filter in all graphs
+    tested = set.intersection(*(set(graph.graph["data"].columns) for graph in graphs))
+    return [sum(tested.issuperset(edge) for edge in graph.edges) for graph in graphs]
+
+
 def export_cooccurrence_results(path, graphs, labels):
     graph_metrics_df = pd.DataFrame(
         [graph_metrics(graph) for graph in graphs], index=labels
     )
+    graph_metrics_df["testable_edges"] = testable_edges(graphs)
 
     pairwise_metrics = {
         metric: compare_graphs_pairwise(graphs, labels, metric)
@@ -306,7 +313,9 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
     An edge is replicated if its taxa correlate with the same sign and
     p < 0.05. Shared edges are in both `graphs` with the same sign (see
     `shared_edges`). The background is the same share for all other pairs of
-    taxa, with the sign of their correlation in the main data.
+    taxa, with the sign of their correlation in the main data. The columns
+    `shared_*_both` count the shared edges tested and replicated in both
+    habitats of a group.
     """
     tables = {}
     for kingdom, taxonomy in kingdoms.items():
@@ -323,6 +332,7 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
     shared = {frozenset(edge) for edge in shared_edges(*graphs)}
 
     rows = []
+    shared_by_group = {}
     for graph, label, edges in zip(graphs, labels, edge_sets):
         main_correlations, _ = graph_creator.calculate_correlations(graph.graph["data"])
         habitat_tables = {
@@ -352,6 +362,7 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
             )
             is_edge = replicated.index.isin(edges)
             is_shared = replicated.index.isin(shared)
+            shared_by_group.setdefault(group, []).append(replicated[is_shared])
 
             rows.append(
                 {
@@ -368,6 +379,10 @@ def edge_replication(graphs, labels, kingdoms, graph_creator):
                     "background_replicated": replicated[~is_edge].mean(),
                 }
             )
+    for row in rows:
+        both = pd.concat(shared_by_group[row["group"]], axis=1, join="inner")
+        row["shared_tested_both"] = len(both)
+        row["shared_replicated_both"] = int(both.all(axis=1).sum())
     return pd.DataFrame(rows)
 
 

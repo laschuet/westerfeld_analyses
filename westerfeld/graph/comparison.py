@@ -370,7 +370,7 @@ def _network_legend(fig):
 def plot_diff_grid(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig4_graph_common_unique_edges.pdf",
+    path: str = "FigS3_graph_common_unique_edges.pdf",
     node_size: float = 6,
     edge_width: float = 0.4,
 ):
@@ -409,7 +409,7 @@ def plot_diff_grid(
 def plot_common_only_detailed(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig5_graph_common_only.pdf",
+    path: str = "FigS4_graph_common_only.pdf",
     node_size: float = 30,
     edge_width: float = 0.8,
 ):
@@ -452,8 +452,14 @@ def plot_common_only_detailed(
             ax.text(*pos[node], genus_name(node.split(":")[-1]), fontsize=6)
             for node in H.nodes
         ]
+        # A fixed number of iterations instead of the default time limit, as the
+        # label positions would otherwise change between runs
         adjust_text(
-            texts, ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.4}
+            texts,
+            ax=ax,
+            iter_lim=500,
+            time_lim=None,
+            arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.4},
         )
     panel_labels(axes)
     fig.savefig(path)
