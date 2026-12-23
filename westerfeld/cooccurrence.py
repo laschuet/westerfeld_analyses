@@ -1,3 +1,7 @@
+import io
+from collections import Counter
+from contextlib import redirect_stdout
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -8,8 +12,10 @@ from _preparation import (
     habitat_groups,
     mclr,
     rarefied_taxa_table,
+    rarefy,
     relative_abundances,
     resolve_filter,
+    taxa_table,
 )
 from _settings import (
     CROPS,
@@ -46,6 +52,9 @@ from graph.niche import (
     # plot_occurrence_vs_abundance_grid,
 )
 from ncm import fit_ncm
+
+# Rarefaction draws of the stability check of the shared edges
+N_DRAWS = 100
 
 
 def _scale_block(df, mode):
@@ -247,6 +256,44 @@ def cooccurrence(
     )
 
 
+def shared_edge_draws(kingdoms, graph_creator):
+    """
+    Repeat the networks of the main data for N_DRAWS rarefactions (seeds 0 to
+    N_DRAWS - 1). Returns the number of draws in which each pair of taxa is
+    linked with the same sign in both habitats (see `shared_edges`).
+    """
+    counts = {
+        kingdom: taxa_table(
+            common_preparation(kingdom, YEARS, HABITATS, crops=CROPS), taxonomy
+        )
+        for kingdom, taxonomy in kingdoms.items()
+    }
+    draws = Counter()
+    for seed in range(N_DRAWS):
+        with redirect_stdout(io.StringIO()):
+            tables = {kingdom: rarefy(df, seed) for kingdom, df in counts.items()}
+        signed_edges = []
+        for habitat in HABITATS:
+            habitat_tables = {
+                kingdom: df[df.index.get_level_values("Habitat") == habitat]
+                for kingdom, df in tables.items()
+            }
+            df = graph_creator.centered(
+                network_table(habitat_tables, graph_creator.min_prevalence)
+            )
+            first, second, correlations = graph_creator.edges(df)
+            signed_edges.append(
+                {
+                    (tuple(sorted(pair)), correlation > 0)
+                    for *pair, correlation in zip(
+                        df.columns[first], df.columns[second], correlations
+                    )
+                }
+            )
+        draws.update(pair for pair, _ in set.intersection(*signed_edges))
+    return draws
+
+
 def edge_replication(graphs, labels, kingdoms, graph_creator):
     """
     Do the edges of the main networks (`graphs`, one per habitat in `labels`)
@@ -419,7 +466,8 @@ def main():
     # plot_degree_shift_scatter_labeled_split(graphs, labels)
 
     # Excel exports
-    export_common_edges_to_excel("common_edges.xlsx", graphs, labels)
+    draws = shared_edge_draws(kingdoms, graph_creator)
+    export_common_edges_to_excel("common_edges.xlsx", graphs, labels, draws)
     export_cooccurrence_results("cooccurrence.xlsx", graphs, labels)
 
     print("\nEdge replication in all other groups with both habitats")

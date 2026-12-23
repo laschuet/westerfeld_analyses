@@ -5,7 +5,13 @@ import pandas as pd
 from adjustText import adjust_text
 from matplotlib.lines import Line2D
 
-from _settings import FIGURE_WIDTH, HABITAT_NAMES, KINGDOM_COLORS, SEED
+from _settings import (
+    FIGURE_WIDTH,
+    HABITAT_LABELS,
+    HABITAT_NAMES,
+    KINGDOM_COLORS,
+    SEED,
+)
 from _utils import (
     _parse_node_kingdom,
     calc_iou,
@@ -463,7 +469,12 @@ def export_common_edges_to_excel(
     path: str,
     graphs: list[nx.Graph],
     labels: list[str],
+    draws: dict,
 ):
+    """
+    Table of the `shared_edges` with their correlation in both graphs and the
+    number of rarefactions in which they are shared (`draws`: {(u, v): number}).
+    """
     if len(graphs) != 2:
         raise ValueError("Exactly 2 graphs required.")
 
@@ -479,8 +490,6 @@ def export_common_edges_to_excel(
     for u, v in common_edges:
         e_type = edge_kingdom_type(G_ref, u, v)
 
-        weight = G_ref[u][v].get("weight", 0)
-
         name_u = u.split(":")[-1]
         name_v = v.split(":")[-1]
 
@@ -489,12 +498,16 @@ def export_common_edges_to_excel(
                 "Edge_Type": e_type,
                 "Taxon_1": name_u,
                 "Taxon_2": name_v,
-                "Correlation": weight,
+                **{
+                    f"Correlation_{HABITAT_LABELS[label]}": graph[u][v]["weight"]
+                    for graph, label in zip(graphs, labels)
+                },
+                "Draws": draws.get((u, v), 0),
             }
         )
 
     df = pd.DataFrame(data)
-    df = df.sort_values(by=["Edge_Type", "Correlation"], ascending=[True, False])
+    df = df.sort_values(by=["Edge_Type", "Draws"], ascending=[True, False])
 
     df.to_excel(path, index=False)
     print(f"Common edges exported to {path} ({len(df)} edges).")
