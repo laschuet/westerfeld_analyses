@@ -370,7 +370,7 @@ def _network_legend(fig):
 def plot_diff_grid(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "FigS3_graph_common_unique_edges.pdf",
+    path: str = "cooccurrence_networks.pdf",
     node_size: float = 6,
     edge_width: float = 0.4,
 ):
@@ -409,7 +409,7 @@ def plot_diff_grid(
 def plot_common_only_detailed(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "FigS4_graph_common_only.pdf",
+    path: str = "cooccurrence_shared_edges.pdf",
     node_size: float = 30,
     edge_width: float = 0.8,
 ):

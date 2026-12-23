@@ -206,7 +206,7 @@ def extract_niche_data(graphs, labels):
 def plot_occurrence_vs_abundance_grid(
     graphs,
     labels,
-    path="FigS2_occurrence_vs_abundance.pdf",
+    path="niche_occurrence_vs_abundance.pdf",
 ):
     """
     Occurrence frequency against mean relative abundance of the network genera
@@ -273,7 +273,7 @@ def plot_occurrence_vs_abundance_grid(
 def plot_niche_grid(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig6_niche_analysis.png",
+    path: str = "niche_analysis.png",
     figsize: tuple[float, float] = (16, 10),
     node_size: int = 25,  # Etwas größer, damit die Ränder gut sichtbar sind
     edge_width: float = 0.75,
@@ -522,7 +522,7 @@ def plot_niche_grid(
 def plot_niche_consistency(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "FigS3_niche_consistency.png",
+    path: str = "niche_consistency.png",
     figsize: tuple[float, float] = (12, 10),
     node_size: int = 100,
     edge_width: float = 1.0,
@@ -629,7 +629,7 @@ def plot_niche_consistency(
 def plot_niche_stability_and_degree_change(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig7_niche_stability_degree_change.png",
+    path: str = "niche_stability_degree_change.png",
     figsize: tuple[float, float] = (12, 10),
     base_node_size: int = 50,
 ):
@@ -783,7 +783,7 @@ def plot_niche_stability_and_degree_change(
 def plot_degree_shift_scatter_labeled_split(
     graphs: list[nx.Graph],
     labels: list[str],
-    path: str = "Fig8_degree_shift_split.png",
+    path: str = "niche_degree_shift_split.png",
     figsize: tuple[float, float] = (20, 10),  # Breiter für 2 Plots
 ):
     """

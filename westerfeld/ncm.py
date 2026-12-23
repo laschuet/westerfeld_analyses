@@ -280,7 +280,7 @@ def plot_ncm(result, ax):
     return ax
 
 
-def plot_ncm_combined_grid(results_nested, path="Fig2_ncm.pdf"):
+def plot_ncm_combined_grid(results_nested, path="ncm_fit.pdf"):
     """NCM fits of each kingdom (rows) and habitat (columns)"""
     fig, axs = plt.subplots(
         len(KINGDOMS),
@@ -445,7 +445,7 @@ def build_prediction_contingency(pivot):
     return contingency.reindex(index=STATES, columns=STATES, fill_value=0)
 
 
-def plot_combined_contingency(pivots, path="Fig3_contingency.pdf"):
+def plot_combined_contingency(pivots, path="ncm_classes.pdf"):
     """
     Number of genera per NCM prediction or "undetected" in field soil (rows)
     and rhizosphere (columns), one panel per kingdom. The shading is the share

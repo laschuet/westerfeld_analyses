@@ -265,7 +265,7 @@ def principal_coordinates(type_label, df_relative):
     )
 
 
-def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.pdf"):
+def plot_perplexity_scan_multi(scans, path="ordination_perplexity.pdf"):
     """
     Plot trustworthiness and KL divergence against perplexity, one column per
     kingdom (`scans`: {kingdom: scan}). The dotted line marks the perplexity
@@ -294,7 +294,7 @@ def plot_perplexity_scan_multi(scans, path="FigS1_perplexity_combined.pdf"):
 
 
 def plot_ordination_multi(
-    results, color_by, marker_by=None, stats=None, path="Fig1_ordination_combined.pdf"
+    results, color_by, marker_by=None, stats=None, path="ordination_tsne.pdf"
 ):
     """
     Scatter the t-SNE or PCoA embedding for multiple type labels side by side.
@@ -484,7 +484,7 @@ def main():
         },
         "Habitat",
         "Crop",
-        path="FigS2_pcoa.pdf",
+        path="ordination_pcoa.pdf",
     )
 
     # Validation: habitat effect in every group with both habitats, with all

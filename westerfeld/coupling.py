@@ -237,7 +237,7 @@ def low_phylum_check(bacteria, abundances):
     )
 
 
-def plot_coupling(results, path="FigML3_coupling.pdf"):
+def plot_coupling(results, path="coupling.pdf"):
     """
     One point per rhizosphere genus, with a box plot per kingdom, model, and
     level. Significant genera are opaque; the N_LABELS best of them within

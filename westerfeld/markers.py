@@ -122,7 +122,7 @@ def markers(df, top=20):
     return pd.DataFrame(rows), signature, probabilities
 
 
-def plot_habitat_transfer(probabilities, transfer, path="FigML1_habitat_transfer.pdf"):
+def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
     # Each panel as wide as its number of test groups
     fig, axes = plt.subplots(
         1,
@@ -209,7 +209,7 @@ def genus_label(genus, conserved):
     return "\n".join(genus_name(line) for line in lines) + (" *" if conserved else "")
 
 
-def plot_habitat_signature(signatures, top=15, path="FigML2_habitat_signature.pdf"):
+def plot_habitat_signature(signatures, top=15, path="markers_signature.pdf"):
     fig, axes = plt.subplots(
         1, len(signatures), figsize=(FIGURE_WIDTH, 0.5 * FIGURE_WIDTH), squeeze=False
     )
