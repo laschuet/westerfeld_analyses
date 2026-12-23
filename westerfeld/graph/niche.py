@@ -247,9 +247,8 @@ def plot_occurrence_vs_abundance_grid(
                 )
         ax.set_xscale("log")
         ax.set_xlabel("Mean relative abundance")
-        ax.set_title(HABITAT_NAMES[label])
     axes[0, 0].set_ylabel("Occurrence frequency")
-    panel_labels(axes)
+    panel_labels(axes, [HABITAT_NAMES[label] for label in labels])
 
     def handle(marker, color, label, **kwargs):
         return Line2D(

@@ -38,10 +38,16 @@ MIN_GROUP_SIZE = 8
 
 # Settings for figures and tables. Colors are from the colorblind-safe palette
 # of Okabe and Ito (https://jfly.uni-koeln.de/color/), one meaning per color.
+# Fill, hatching, or marker always repeat what a color shows, as Communications
+# Biology asks for.
 HABITAT_COLORS = {"Field_Soil": "#E69F00", "Rhizosphere": "#009E73"}
+HABITAT_FACES = HABITAT_COLORS | {"Rhizosphere": "white"}
+HABITAT_HATCHES = {"Field_Soil": "", "Rhizosphere": "/////"}
 KINGDOM_COLORS = {"Fungi": "#CC79A7", "Bacteria": "#0072B2"}
+KINGDOM_MARKERS = {"Fungi": "o", "Bacteria": "s"}
 # NCM prediction of a genus (see `ncm.predictions`)
 PREDICTION_COLORS = {"below": "#D55E00", "neutral": "0.45", "above": "#56B4E9"}
+PREDICTION_MARKERS = {"below": "v", "neutral": "o", "above": "^"}
 HABITAT_LABELS = {"Field_Soil": "FS", "Rhizosphere": "RH"}
 HABITAT_NAMES = {"Field_Soil": "Field soil", "Rhizosphere": "Rhizosphere"}
 CROP_LABELS = {
@@ -53,15 +59,18 @@ CROP_LABELS = {
 # Figures are drawn at their printed size: the text width of the journals in
 # question (Springer: 174 mm; Elsevier and BMC: 170--190 mm)
 FIGURE_WIDTH = 174 / 25.4
+# Lettering in Helvetica with at least 8 pt (Communications Biology)
 FIGURE_STYLE = {
     "text.usetex": True,
-    "font.family": "serif",
+    "text.latex.preamble": r"\usepackage{sansmath}\sansmath",
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Helvetica"],
     "font.size": 8,
     "axes.titlesize": 8,
     "axes.labelsize": 8,
-    "xtick.labelsize": 7,
-    "ytick.labelsize": 7,
-    "legend.fontsize": 7,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+    "legend.fontsize": 8,
     "legend.frameon": False,
     "axes.linewidth": 0.6,
     "axes.spines.top": False,
@@ -76,6 +85,7 @@ FIGURE_STYLE = {
     "ytick.minor.size": 1.5,
     "lines.linewidth": 1,
     "patch.linewidth": 0.6,
+    "hatch.linewidth": 0.6,
     "boxplot.boxprops.linewidth": 0.6,
     "boxplot.whiskerprops.linewidth": 0.6,
     "boxplot.capprops.linewidth": 0.6,

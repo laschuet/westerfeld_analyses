@@ -20,6 +20,8 @@ from _settings import (
     FIGURE_STYLE,
     FIGURE_WIDTH,
     HABITAT_COLORS,
+    HABITAT_FACES,
+    HABITAT_HATCHES,
     HABITAT_NAMES,
     KINGDOMS,
     MIN_GROUP_SIZE,
@@ -135,7 +137,6 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
         squeeze=False,
     )
     rng = np.random.default_rng(SEED)
-    trained_on = ", ".join(CROP_LABELS.get(crop, crop) for crop in CROPS)
     for ax, (kingdom, kingdom_probabilities) in zip(axes[0], probabilities.items()):
         groups = [group for group in transfer[kingdom]["group"] if group != "training"]
         for position, group in enumerate(groups):
@@ -149,9 +150,9 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
                     position + offset + rng.uniform(-0.08, 0.08, len(p_rh)),
                     p_rh,
                     s=8,
-                    color=HABITAT_COLORS[habitat],
-                    edgecolors="white",
-                    linewidths=0.2,
+                    color=HABITAT_FACES[habitat],
+                    edgecolors=HABITAT_COLORS[habitat],
+                    linewidths=0.6,
                 )
             auc = transfer[kingdom].set_index("group").loc[group, "auc"]
             if not np.isnan(auc):
@@ -166,18 +167,17 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
             va="center",
         )
         ax.axhline(0.5, color="0.5", linestyle="--", linewidth=0.6)
-        labels = groups
+        labels = [group.removesuffix(" Control") for group in groups]
         for crop, short in CROP_LABELS.items():
             labels = [label.replace(crop, short) for label in labels]
         ax.set_xticks(
             range(len(groups)), [tex(label).replace(" ", "\n") for label in labels]
         )
-        ax.tick_params(axis="x", length=0, labelsize=6)
+        ax.tick_params(axis="x", length=0)
         ax.set_ylim(-0.03, 1.12)
         ax.set_yticks(np.linspace(0, 1, 6))
-        ax.set_title(f"{kingdom} (trained on {YEARS} {trained_on})", pad=12)
     axes[0, 0].set_ylabel("Predicted probability of rhizosphere")
-    panel_labels(axes)
+    panel_labels(axes, probabilities)
     fig.legend(
         handles=[
             Line2D(
@@ -186,6 +186,7 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
                 marker="o",
                 linestyle="none",
                 color=color,
+                markerfacecolor=HABITAT_FACES[habitat],
                 label=HABITAT_NAMES[habitat],
             )
             for habitat, color in HABITAT_COLORS.items()
@@ -211,15 +212,19 @@ def genus_label(genus, conserved):
 
 def plot_habitat_signature(signatures, top=15, path="markers_signature.pdf"):
     fig, axes = plt.subplots(
-        1, len(signatures), figsize=(FIGURE_WIDTH, 0.5 * FIGURE_WIDTH), squeeze=False
+        1, len(signatures), figsize=(FIGURE_WIDTH, 0.6 * FIGURE_WIDTH), squeeze=False
     )
     for ax, (kingdom, signature) in zip(axes[0], signatures.items()):
         signature = signature.head(top).iloc[::-1]
-        colors = [
-            HABITAT_COLORS["Rhizosphere" if marker == "RH" else "Field_Soil"]
-            for marker in signature["marker"]
-        ]
-        ax.barh(range(len(signature)), signature["mean_abs_shap"], color=colors)
+        habitats = signature["marker"].map({"FS": "Field_Soil", "RH": "Rhizosphere"})
+        ax.barh(
+            range(len(signature)),
+            signature["mean_abs_shap"],
+            color=habitats.map(HABITAT_COLORS),
+            hatch=habitats.map(HABITAT_HATCHES),
+            edgecolor="white",
+            linewidth=0,
+        )
         conserved = (
             signature["top_in_all_groups"] & signature["same_shift_in_all_groups"]
         )
@@ -232,11 +237,16 @@ def plot_habitat_signature(signatures, top=15, path="markers_signature.pdf"):
         )
         ax.tick_params(axis="y", length=0)
         ax.set_xlabel(r"Mean $|\mathrm{SHAP}|$ value (training samples)")
-        ax.set_title(kingdom)
-    panel_labels(axes)
+    panel_labels(axes, signatures)
     fig.legend(
         handles=[
-            Patch(color=color, label=f"Points to {HABITAT_NAMES[habitat].lower()}")
+            Patch(
+                facecolor=color,
+                hatch=HABITAT_HATCHES[habitat],
+                edgecolor="white",
+                linewidth=0,
+                label=f"Points to {HABITAT_NAMES[habitat].lower()}",
+            )
             for habitat, color in HABITAT_COLORS.items()
         ]
         + [Line2D([], [], linestyle="none", label="* Conserved marker")],

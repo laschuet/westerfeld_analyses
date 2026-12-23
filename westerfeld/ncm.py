@@ -28,6 +28,7 @@ from _settings import (
     HABITATS,
     KINGDOMS,
     PREDICTION_COLORS,
+    PREDICTION_MARKERS,
     TAXONOMY,
     YEARS,
 )
@@ -268,7 +269,12 @@ def plot_ncm(result, ax):
     for prediction in ("neutral", "below", "above"):
         mask = taxon_predictions == prediction
         ax.scatter(
-            x[mask], y[mask], s=2, color=PREDICTION_COLORS[prediction], linewidths=0
+            x[mask],
+            y[mask],
+            s=3,
+            color=PREDICTION_COLORS[prediction],
+            marker=PREDICTION_MARKERS[prediction],
+            linewidths=0,
         )
     ax.text(
         0.97,
@@ -295,18 +301,24 @@ def plot_ncm_combined_grid(results_nested, path="ncm_fit.pdf"):
             plot_ncm(
                 next(r for r in results_nested[type_label] if r.label == habitat), ax
             )
-            ax.set_title(f"{type_label}, {HABITAT_NAMES[habitat].lower()}")
     for ax in axs[:, 0]:
         ax.set_ylabel("Occurrence frequency")
     for ax in axs[-1, :]:
         ax.set_xlabel("Mean relative abundance")
-    panel_labels(axs)
+    panel_labels(
+        axs,
+        [
+            f"{type_label}, {HABITAT_NAMES[habitat].lower()}"
+            for type_label in KINGDOMS
+            for habitat in HABITATS
+        ],
+    )
 
     def point(prediction, label):
         return Line2D(
             [],
             [],
-            marker="o",
+            marker=PREDICTION_MARKERS[prediction],
             markersize=3,
             linestyle="none",
             color=PREDICTION_COLORS[prediction],
@@ -464,7 +476,8 @@ def plot_combined_contingency(pivots, path="ncm_classes.pdf"):
                 count,
                 ha="center",
                 va="center",
-                color="white" if shares[row, column] > 0.5 else "black",
+                # Contrast of at least 4.5:1 on the gray cell
+                color="white" if shares[row, column] > 0.6 else "black",
             )
         ax.set_xticks(range(len(STATES)), STATES)
         ax.set_yticks(range(len(STATES)), STATES)
@@ -472,8 +485,7 @@ def plot_combined_contingency(pivots, path="ncm_classes.pdf"):
         ax.spines[:].set_visible(False)
         ax.set_xlabel("Rhizosphere")
         ax.set_ylabel("Field soil")
-        ax.set_title(type_label)
-    panel_labels(axes)
+    panel_labels(axes, pivots)
     colorbar = fig.colorbar(
         image, ax=axes, shrink=0.8, format=PercentFormatter(1, decimals=0)
     )

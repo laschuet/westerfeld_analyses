@@ -49,9 +49,9 @@ def genus_name(genus):
     return tex(genus) if is_placeholder else rf"\textit{{{tex(genus)}}}"
 
 
-def panel_labels(axes):
-    for letter, ax in zip(string.ascii_uppercase, np.ravel(axes)):
-        ax.set_title(rf"\textbf{{{letter}}}", loc="left")
+def panel_labels(axes, names):
+    for letter, ax, name in zip(string.ascii_lowercase, np.ravel(axes), names):
+        ax.set_title(rf"\textbf{{{letter}}}\enspace {name}", loc="left")
 
 
 def write_latex_tables(tables):

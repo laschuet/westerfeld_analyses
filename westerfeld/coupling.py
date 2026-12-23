@@ -34,6 +34,7 @@ from _settings import (
     FIGURE_STYLE,
     FIGURE_WIDTH,
     KINGDOM_COLORS,
+    KINGDOM_MARKERS,
     KINGDOMS,
     LOW_PHYLUM,
     MIN_PREVALENCE,
@@ -259,6 +260,7 @@ def plot_coupling(results, path="coupling.pdf"):
     ax.axhline(0, color="0.5", linewidth=0.6)
     for kingdom_index, (kingdom, (kingdom_result, _)) in enumerate(results.items()):
         color = KINGDOM_COLORS[kingdom]
+        marker = KINGDOM_MARKERS[kingdom]
         for column, (model, level, _) in enumerate(columns):
             r2 = kingdom_result[f"{model}_{level}"].clip(lower=-0.5)
             position = column + (kingdom_index - 0.5) * width
@@ -281,6 +283,7 @@ def plot_coupling(results, path="coupling.pdf"):
                 x[~significant],
                 r2[~significant],
                 s=5,
+                marker=marker,
                 color=to_rgba(color, 0.35),
                 linewidths=0,
             )
@@ -288,6 +291,7 @@ def plot_coupling(results, path="coupling.pdf"):
                 x[significant],
                 r2[significant],
                 s=9,
+                marker=marker,
                 color=color,
                 edgecolors="black",
                 linewidths=0.4,
@@ -310,16 +314,23 @@ def plot_coupling(results, path="coupling.pdf"):
                         xytext=(4, 0),
                         textcoords="offset points",
                         va="center",
-                        fontsize=7,
                     )
     ax.set_xticks(range(len(columns)), [label for _, _, label in columns])
     ax.set_xlim(-0.5, len(columns) - 0.5)
     ax.tick_params(axis="x", length=0)
     ax.set_ylabel("Out-of-sample $R^2$ per rhizosphere genus")
-    marker = {"linestyle": "", "marker": "o", "markersize": 3.5}
+    point = {"linestyle": "", "markersize": 3.5}
     fig.legend(
         handles=[
-            Line2D([], [], color=color, label=kingdom, markeredgewidth=0, **marker)
+            Line2D(
+                [],
+                [],
+                color=color,
+                marker=KINGDOM_MARKERS[kingdom],
+                markeredgewidth=0,
+                label=kingdom,
+                **point,
+            )
             for kingdom, color in KINGDOM_COLORS.items()
         ]
         + [
@@ -327,10 +338,11 @@ def plot_coupling(results, path="coupling.pdf"):
                 [],
                 [],
                 color="0.7",
+                marker="o",
                 markeredgecolor="black",
                 markeredgewidth=0.4,
                 label="Significant ($q < 0.05$)",
-                **marker,
+                **point,
             ),
             Line2D(
                 [],

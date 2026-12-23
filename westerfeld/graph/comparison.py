@@ -10,6 +10,7 @@ from _settings import (
     HABITAT_LABELS,
     HABITAT_NAMES,
     KINGDOM_COLORS,
+    KINGDOM_MARKERS,
     SEED,
 )
 from _utils import (
@@ -324,7 +325,7 @@ def _layout(G: nx.Graph, scaling_ratio=2):
 
 
 def _draw_network(ax, G: nx.Graph, pos, node_size, edge_width):
-    """Edges colored by kingdom pair and nodes by kingdom, without axes."""
+    """Edges by kingdom pair (color) and nodes by kingdom (color, shape), no axes."""
     for edge_type, color in EDGE_COLORS.items():
         nx.draw_networkx_edges(
             G,
@@ -335,15 +336,18 @@ def _draw_network(ax, G: nx.Graph, pos, node_size, edge_width):
             alpha=0.5,
             ax=ax,
         )
-    nx.draw_networkx_nodes(
-        G,
-        pos,
-        node_color=[_node_color(G, n) for n in G.nodes],
-        node_size=node_size,
-        edgecolors="white",
-        linewidths=0.3,
-        ax=ax,
-    )
+    for kingdom, marker in KINGDOM_MARKERS.items():
+        nx.draw_networkx_nodes(
+            G,
+            pos,
+            nodelist=[n for n in G.nodes if _parse_node_kingdom(G, n) == kingdom],
+            node_color=KINGDOM_COLORS[kingdom],
+            node_shape=marker,
+            node_size=node_size,
+            edgecolors="white",
+            linewidths=0.3,
+            ax=ax,
+        )
     ax.set_aspect("equal")
     ax.set_anchor("N")
     ax.set_axis_off()
@@ -355,7 +359,13 @@ def _network_legend(fig):
 
     fig.legend(
         handles=[
-            handle(marker="o", linestyle="none", color=color, label=kingdom)
+            handle(
+                marker=KINGDOM_MARKERS[kingdom],
+                markersize=4,
+                linestyle="none",
+                color=color,
+                label=kingdom,
+            )
             for kingdom, color in KINGDOM_COLORS.items()
         ]
         + [
@@ -384,6 +394,7 @@ def plot_diff_grid(
 
     shared = set(shared_edges(graphs[0], graphs[1]))
     fig, axes = plt.subplots(2, 3, figsize=(FIGURE_WIDTH, 0.74 * FIGURE_WIDTH))
+    names = []
     for row_axes, G, label in zip(axes, graphs, labels):
         edges = _canonical_edges(G)
         pos = _layout(_sorted_edge_subgraph(G, edges))
@@ -395,11 +406,8 @@ def plot_diff_grid(
             _draw_network(ax, H, pos, node_size, edge_width)
             ax.set_xlim(xy[:, 0].min() - margin[0], xy[:, 0].max() + margin[0])
             ax.set_ylim(xy[:, 1].min() - margin[1], xy[:, 1].max() + margin[1])
-            ax.set_title(
-                f"{HABITAT_NAMES[label]}: {name} edges\n"
-                f"{H.number_of_nodes()} nodes, {H.number_of_edges()} edges"
-            )
-    panel_labels(axes)
+            names.append(f"{HABITAT_NAMES[label]}, {name} edges")
+    panel_labels(axes, names)
     _network_legend(fig)
     fig.savefig(path)
     plt.close(fig)
@@ -435,33 +443,34 @@ def plot_common_only_detailed(
     fig, axes = plt.subplots(
         1,
         len(panels),
-        figsize=(FIGURE_WIDTH, 0.6 * FIGURE_WIDTH),
+        figsize=(FIGURE_WIDTH, 0.65 * FIGURE_WIDTH),
         width_ratios=[np.sqrt(H.number_of_nodes()) for H in panels.values()],
         squeeze=False,
     )
     for ax, (edge_type, H) in zip(axes[0], panels.items()):
         pos = _layout(H, scaling_ratio=10)
         _draw_network(ax, H, pos, node_size, edge_width)
-        first, second = edge_type.split("-")
-        ax.set_title(
-            f"{first}--{second.lower()}\n"
-            f"{H.number_of_nodes()} nodes, {H.number_of_edges()} "
-            + ("edge" if H.number_of_edges() == 1 else "edges")
-        )
         texts = [
-            ax.text(*pos[node], genus_name(node.split(":")[-1]), fontsize=6)
+            ax.text(
+                *pos[node],
+                genus_name(node.split(":")[-1]),
+                bbox={"facecolor": "white", "alpha": 0.8, "linewidth": 0, "pad": 0.5},
+            )
             for node in H.nodes
         ]
         # A fixed number of iterations instead of the default time limit, as the
         # label positions would otherwise change between runs
         adjust_text(
             texts,
+            *zip(*pos.values()),
             ax=ax,
+            expand=(1.2, 2.1),
+            force_text=(0.3, 0.5),
             iter_lim=500,
             time_lim=None,
             arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.4},
         )
-    panel_labels(axes)
+    panel_labels(axes, [edge_type.replace("-", "--") for edge_type in panels])
     fig.savefig(path)
     plt.close(fig)
     return path

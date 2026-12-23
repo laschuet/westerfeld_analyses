@@ -27,10 +27,12 @@ from _settings import (
     FIGURE_STYLE,
     FIGURE_WIDTH,
     HABITAT_COLORS,
+    HABITAT_FACES,
     HABITAT_LABELS,
     HABITAT_NAMES,
     HABITATS,
     KINGDOM_COLORS,
+    KINGDOM_MARKERS,
     KINGDOMS,
     SEED,
     TAXONOMY,
@@ -280,15 +282,14 @@ def plot_perplexity_scan_multi(scans, path="ordination_perplexity.pdf"):
                 scan.index,
                 scan[metric],
                 color=KINGDOM_COLORS[type_label],
-                marker="o",
+                marker=KINGDOM_MARKERS[type_label],
                 markersize=2.5,
             )
             ax.axvline(scan["trustworthiness"].idxmax(), color="0.4", linestyle=":")
-        axes[0, column].set_title(type_label)
         axes[1, column].set_xlabel("Perplexity")
     axes[0, 0].set_ylabel("Trustworthiness")
     axes[1, 0].set_ylabel(r"$D_\mathrm{KL}$")
-    panel_labels(axes)
+    panel_labels(axes, [*scans, *scans])
     fig.savefig(path)
     return fig
 
@@ -340,14 +341,10 @@ def plot_ordination_multi(
         ax.set_xlabel(result.axis_labels[0])
         ax.set_ylabel(result.axis_labels[1])
         if result.perplexity is None:
-            ax.set_title(f"{type_label} ($n = {len(x)}$)")
             ax.set_aspect("equal", adjustable="datalim")
             for _, plot in result.embedding.groupby(level=PLOT_COLUMNS):
                 ax.plot(plot["x"], plot["y"], color="0.8", linewidth=0.5, zorder=0)
         else:
-            ax.set_title(
-                f"{type_label} ($n = {len(x)}$, perplexity ${result.perplexity}$)"
-            )
             # t-SNE coordinates have no units
             ax.set_xticks([])
             ax.set_yticks([])
@@ -367,9 +364,9 @@ def plot_ordination_multi(
                     y[mask],
                     s=14,
                     marker=marker,
-                    color=color,
-                    edgecolors="white",
-                    linewidths=0.3,
+                    color=HABITAT_FACES.get(color_category, color),
+                    edgecolors=color,
+                    linewidths=0.8,
                 )
 
         if stats is not None:
@@ -396,6 +393,7 @@ def plot_ordination_multi(
             [],
             marker=marker,
             color=color,
+            markerfacecolor=HABITAT_FACES.get(category, color),
             linestyle="none",
             markersize=4,
             label=HABITAT_NAMES.get(category, category),
@@ -415,7 +413,7 @@ def plot_ordination_multi(
         handletextpad=0.3,
         columnspacing=1.2,
     )
-    panel_labels(axes)
+    panel_labels(axes, results)
     fig.savefig(path)
     return fig
 
