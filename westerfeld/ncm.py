@@ -291,7 +291,7 @@ def plot_ncm_combined_grid(results_nested, path="ncm_fit.pdf"):
     fig, axs = plt.subplots(
         len(KINGDOMS),
         len(HABITATS),
-        figsize=(FIGURE_WIDTH, 0.68 * FIGURE_WIDTH),
+        figsize=(FIGURE_WIDTH, 0.72 * FIGURE_WIDTH),
         sharex=True,
         sharey=True,
     )
@@ -334,7 +334,7 @@ def plot_ncm_combined_grid(results_nested, path="ncm_fit.pdf"):
             point("above", "Above prediction"),
         ],
         loc="outside lower center",
-        ncols=5,
+        ncols=3,
     )
     fig.savefig(path)
     return fig

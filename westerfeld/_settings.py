@@ -59,18 +59,18 @@ CROP_LABELS = {
 # Figures are drawn at their printed size: the text width of the journals in
 # question (Springer: 174 mm; Elsevier and BMC: 170--190 mm)
 FIGURE_WIDTH = 174 / 25.4
-# Lettering in Helvetica with at least 8 pt (Communications Biology)
+# Lettering in Helvetica (Communications Biology asks for 8 to 12 pt)
 FIGURE_STYLE = {
     "text.usetex": True,
     "text.latex.preamble": r"\usepackage{sansmath}\sansmath",
     "font.family": "sans-serif",
     "font.sans-serif": ["Helvetica"],
-    "font.size": 8,
-    "axes.titlesize": 8,
-    "axes.labelsize": 8,
-    "xtick.labelsize": 8,
-    "ytick.labelsize": 8,
-    "legend.fontsize": 8,
+    "font.size": 9,
+    "axes.titlesize": 9,
+    "axes.labelsize": 9,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "legend.fontsize": 9,
     "legend.frameon": False,
     "axes.linewidth": 0.6,
     "axes.spines.top": False,

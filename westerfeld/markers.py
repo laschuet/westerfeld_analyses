@@ -125,19 +125,14 @@ def markers(df, top=20):
 
 
 def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
-    # Each panel as wide as its number of test groups
     fig, axes = plt.subplots(
-        1,
         len(probabilities),
-        figsize=(FIGURE_WIDTH, 0.42 * FIGURE_WIDTH),
-        width_ratios=[
-            (table["group"] != "training").sum() for table in transfer.values()
-        ],
-        sharey=True,
+        1,
+        figsize=(FIGURE_WIDTH, 0.75 * FIGURE_WIDTH),
         squeeze=False,
     )
     rng = np.random.default_rng(SEED)
-    for ax, (kingdom, kingdom_probabilities) in zip(axes[0], probabilities.items()):
+    for ax, (kingdom, kingdom_probabilities) in zip(axes[:, 0], probabilities.items()):
         groups = [group for group in transfer[kingdom]["group"] if group != "training"]
         for position, group in enumerate(groups):
             for habitat, offset in [("Field_Soil", -0.18), ("Rhizosphere", 0.18)]:
@@ -167,7 +162,7 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
             va="center",
         )
         ax.axhline(0.5, color="0.5", linestyle="--", linewidth=0.6)
-        labels = [group.removesuffix(" Control") for group in groups]
+        labels = groups
         for crop, short in CROP_LABELS.items():
             labels = [label.replace(crop, short) for label in labels]
         ax.set_xticks(
@@ -176,7 +171,7 @@ def plot_habitat_transfer(probabilities, transfer, path="markers_transfer.pdf"):
         ax.tick_params(axis="x", length=0)
         ax.set_ylim(-0.03, 1.12)
         ax.set_yticks(np.linspace(0, 1, 6))
-    axes[0, 0].set_ylabel("Predicted probability of rhizosphere")
+        ax.set_ylabel("Predicted probability\nof rhizosphere")
     panel_labels(axes, probabilities)
     fig.legend(
         handles=[
@@ -212,7 +207,7 @@ def genus_label(genus, conserved):
 
 def plot_habitat_signature(signatures, top=15, path="markers_signature.pdf"):
     fig, axes = plt.subplots(
-        1, len(signatures), figsize=(FIGURE_WIDTH, 0.6 * FIGURE_WIDTH), squeeze=False
+        1, len(signatures), figsize=(FIGURE_WIDTH, 0.68 * FIGURE_WIDTH), squeeze=False
     )
     for ax, (kingdom, signature) in zip(axes[0], signatures.items()):
         signature = signature.head(top).iloc[::-1]
@@ -236,7 +231,7 @@ def plot_habitat_signature(signatures, top=15, path="markers_signature.pdf"):
             ],
         )
         ax.tick_params(axis="y", length=0)
-        ax.set_xlabel(r"Mean $|\mathrm{SHAP}|$ value (training samples)")
+        ax.set_xlabel(r"Mean $|\mathrm{SHAP}|$ value")
     panel_labels(axes, signatures)
     fig.legend(
         handles=[

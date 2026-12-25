@@ -464,7 +464,7 @@ def plot_common_only_detailed(
             texts,
             *zip(*pos.values()),
             ax=ax,
-            expand=(1.2, 2.1),
+            expand=(1.3, 2.5),
             force_text=(0.3, 0.5),
             iter_lim=500,
             time_lim=None,
