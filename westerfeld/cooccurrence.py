@@ -393,22 +393,22 @@ def latex_replication(replication):
             "Habitat": replication["habitat"],
             "Group": replication["group"],
             "n": replication["n"],
-            "Edges tested": replication["edges_tested"],
-            "Edges repl.": 100 * replication["edges_replicated"],
-            "Shared tested": replication["shared_tested"],
-            "Shared repl.": 100 * replication["shared_replicated"],
-            "Unlinked repl.": 100 * replication["background_replicated"],
+            "Edges|tested": replication["edges_tested"],
+            "Edges|repl.": 100 * replication["edges_replicated"],
+            "Shared|tested": replication["shared_tested"],
+            "Shared|repl.": 100 * replication["shared_replicated"],
+            "Unlinked|repl.": 100 * replication["background_replicated"],
         }
     )
     return latex_table(
         [rows for _, rows in table.groupby("Habitat")],
         {
             "n": "{:d}",
-            "Edges tested": "{:d}",
-            "Edges repl.": "{:.0f}",
-            "Shared tested": "{:d}",
-            "Shared repl.": "{:.0f}",
-            "Unlinked repl.": "{:.0f}",
+            "Edges|tested": "{:d}",
+            "Edges|repl.": "{:.0f}",
+            "Shared|tested": "{:d}",
+            "Shared|repl.": "{:.0f}",
+            "Unlinked|repl.": "{:.0f}",
         },
     )
 

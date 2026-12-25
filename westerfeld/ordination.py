@@ -179,15 +179,23 @@ def habitat_validation(df_relative):
 
 def latex_validation(validation):
     """LaTeX table of `habitat_validation` for all kingdoms."""
-    table = validation.rename(columns={"R^2": "$R^2$"})
+    table = validation.rename(
+        columns={
+            "n FS": "n|FS",
+            "n RH": "n|RH",
+            "R^2": "PERMANOVA|$R^2$",
+            "p PERMANOVA": "PERMANOVA|$p$",
+            "p PERMDISP": "PERMDISP|$p$",
+        }
+    )
     return latex_table(
         [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
         {
-            "n FS": "{:d}",
-            "n RH": "{:d}",
-            "$R^2$": "{:.2f}",
-            "p PERMANOVA": "{:.3f}",
-            "p PERMDISP": "{:.3f}",
+            "n|FS": "{:d}",
+            "n|RH": "{:d}",
+            "PERMANOVA|$R^2$": "{:.2f}",
+            "PERMANOVA|$p$": "{:.3f}",
+            "PERMDISP|$p$": "{:.3f}",
         },
     )
 

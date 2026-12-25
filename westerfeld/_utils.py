@@ -1,4 +1,5 @@
 import string
+from itertools import groupby
 
 import networkx as nx
 import numpy as np
@@ -9,6 +10,29 @@ from scipy.stats import spearmanr
 # Characters with a special meaning in LaTeX text that table cells and figure
 # labels may contain
 LATEX_SPECIAL = str.maketrans({"_": r"\_", "&": r"\&", "%": r"\%", "#": r"\#"})
+
+
+def latex_heading(columns):
+    """
+    Heading of a LaTeX table. Adjacent columns named "group|name" share the
+    heading "group" above their names; all other headings span both lines.
+    """
+    parts = [tex(column).split("|") for column in columns]
+    if all(len(part) == 1 for part in parts):
+        return [" & ".join(part[0] for part in parts) + r" \\"]
+
+    top, rules, bottom = [], [], []
+    for (group, is_single), members in groupby(parts, lambda p: (p[0], len(p) == 1)):
+        names = [member[-1] for member in members]
+        if is_single:
+            top.append(rf"\multirow{{2}}{{*}}{{{group}}}")
+            bottom.append("")
+            continue
+        first = len(bottom) + 1
+        top.append(rf"\multicolumn{{{len(names)}}}{{c}}{{{group}}}")
+        rules.append(rf"\cmidrule(lr){{{first}-{first + len(names) - 1}}}")
+        bottom += names
+    return [" & ".join(top) + r" \\", "".join(rules), " & ".join(bottom) + r" \\"]
 
 
 def latex_table(blocks, formats):
@@ -22,12 +46,12 @@ def latex_table(blocks, formats):
     def cell(column, value):
         if column in formats:
             return formats[column].format(value)
-        return tex(value)
+        return genus_name(value) if column == "Genus" else tex(value)
 
     lines = [
         rf"\begin{{tabular}}{{{alignment}}}",
         r"\toprule",
-        row(tex(column) for column in columns),
+        *latex_heading(columns),
         r"\midrule",
     ]
     for index, block in enumerate(blocks):

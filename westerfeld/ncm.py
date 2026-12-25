@@ -524,9 +524,9 @@ def export_report(pivot, categories, type_label):
 
 
 TABLE_FORMATS = {
-    "FS MRA": "{:.6f}",
-    "RH MRA": "{:.6f}",
-    "log2FC": "{:.2f}",
+    "MRA|FS": "{:.6f}",
+    "MRA|RH": "{:.6f}",
+    "log2FC": "${:.2f}$",
     "Draws": "{:d}",
 }
 
@@ -536,10 +536,10 @@ def genus_table(pivot):
     return (
         pd.DataFrame(
             {
-                "FS MRA": pivot["FS_RA"],
-                "RH MRA": pivot["RH_RA"],
-                "FS Pred": pivot["Prediction"]["FS"],
-                "RH Pred": pivot["Prediction"]["RH"],
+                "MRA|FS": pivot["FS_RA"],
+                "MRA|RH": pivot["RH_RA"],
+                "Prediction|FS": pivot["Prediction"]["FS"],
+                "Prediction|RH": pivot["Prediction"]["RH"],
                 "log2FC": pivot["log2FC_RA"],
                 "Category": pivot["Category"],
             }
@@ -559,7 +559,8 @@ def latex_tables(pivots, rarefactions):
     labels = {"Fungi": "ncm_topten_fun", "Bacteria": "ncm_topten_bac"}
     tables = {}
     for type_label, pivot in pivots.items():
-        genera = genus_table(pivot).sort_values("log2FC")
+        # The category follows from the two predictions
+        genera = genus_table(pivot).sort_values("log2FC").drop(columns="Category")
         tables[labels[type_label]] = latex_table(
             [genera.head(10), genera.tail(10).iloc[::-1]], TABLE_FORMATS
         )
@@ -579,15 +580,18 @@ def latex_tables(pivots, rarefactions):
     columns = [
         "Kingdom",
         "Genus",
-        "FS MRA",
-        "RH MRA",
-        "FS Pred",
-        "RH Pred",
+        "MRA|FS",
+        "MRA|RH",
+        "Prediction|FS",
+        "Prediction|RH",
         "log2FC",
         "Draws",
     ]
     tables["ncm_opposite"] = latex_table(
-        [opposite[opposite["FS Pred"] == fs][columns] for fs in ("below", "above")],
+        [
+            opposite[opposite["Prediction|FS"] == fs][columns]
+            for fs in ("below", "above")
+        ],
         TABLE_FORMATS,
     )
     return tables
@@ -667,6 +671,7 @@ def interval_comparison(results_nested):
 
 def latex_interval_comparison(comparison):
     """LaTeX table of `interval_comparison`, one block per kingdom."""
+    comparison = comparison.rename(columns=lambda column: column.replace(" ", "|"))
     counts = [
         column for column in comparison.columns if column not in ("Kingdom", "Interval")
     ]
@@ -684,23 +689,23 @@ def latex_validation(validation):
     }
     table = pd.DataFrame(
         {
-            "n FS": by_habitat["FS"]["Samples"],
-            "n RH": by_habitat["RH"]["Samples"],
-            "$m$ FS": by_habitat["FS"]["m"],
-            "$m$ RH": by_habitat["RH"]["m"],
-            "$R^2$ FS": by_habitat["FS"]["R^2"],
-            "$R^2$ RH": by_habitat["RH"]["R^2"],
+            "n|FS": by_habitat["FS"]["Samples"],
+            "n|RH": by_habitat["RH"]["Samples"],
+            "$m$|FS": by_habitat["FS"]["m"],
+            "$m$|RH": by_habitat["RH"]["m"],
+            "$R^2$|FS": by_habitat["FS"]["R^2"],
+            "$R^2$|RH": by_habitat["RH"]["R^2"],
         }
     ).reset_index()
     return latex_table(
         [table[table["Kingdom"] == type_label] for type_label in KINGDOMS],
         {
-            "n FS": "{:d}",
-            "n RH": "{:d}",
-            "$m$ FS": "{:.3f}",
-            "$m$ RH": "{:.3f}",
-            "$R^2$ FS": "{:.2f}",
-            "$R^2$ RH": "{:.2f}",
+            "n|FS": "{:d}",
+            "n|RH": "{:d}",
+            "$m$|FS": "{:.3f}",
+            "$m$|RH": "{:.3f}",
+            "$R^2$|FS": "{:.2f}",
+            "$R^2$|RH": "{:.2f}",
         },
     )
 
