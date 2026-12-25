@@ -9,9 +9,9 @@ TAXONOMY = "Genus"
 
 # Samples with a low share of reads in one phylum, per kingdom: (phylum,
 # threshold). In 2019 winter wheat, the share of Actinomycetota reads splits the
-# bacterial samples into two groups: about half have at most 4.3 % (median
-# 1.5 %), the others at least 5.1 % (median 21 %). The low samples cluster in
-# winter wheat 1 (suspected technical cause: extraction/PCR/sequencing batch).
+# bacterial samples into two groups: about half have at most 4.4 % (median
+# 1.7 %), the others at least 5.1 % (median 21 %). The low samples cluster in
+# winter wheat 1.
 LOW_PHYLUM = {"Bacteria": ("Actinomycetota", 0.05)}
 
 # If True, `common_preparation` removes the samples flagged by LOW_PHYLUM, so
@@ -21,7 +21,7 @@ EXCLUDE_LOW_PHYLUM = False
 # Minimum number of reads per sample. Rarefaction removes samples with fewer reads
 # before rarefying to the smallest remaining sample, so one very shallow sample
 # does not set the depth for all others. In 2019 winter wheat, this affects
-# only one bacterial sample (2,392 reads; next smallest 6,585), which is also a
+# only one bacterial sample (1,878 reads; next smallest 6,095), which is also a
 # low-Actinomycetota sample. 0 disables the filter.
 MIN_READS = 6000
 

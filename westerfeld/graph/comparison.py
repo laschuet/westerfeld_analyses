@@ -294,7 +294,6 @@ def graph_edge_type_summary(G: nx.Graph, include_nodes: bool = False):
         row = {
             "edge_type": edge_type,
             "edges": count,
-            "density": nx.density(sub),
             "avg_degree": float(np.mean([d for _, d in sub.degree()]))
             if sub.number_of_nodes() > 0
             else 0.0,
