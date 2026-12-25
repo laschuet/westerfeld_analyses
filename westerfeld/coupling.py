@@ -205,12 +205,21 @@ def equal_depth(counts):
     )
 
 
+def without_single_block_cells(df):
+    # Treatments left in one block have no training plots when it is held out
+    _, _, plots = paired_samples(df)
+    n_blocks = plots.groupby(["Group", "Treatment"])["Block"].transform("nunique")
+    kept = pd.MultiIndex.from_frame(plots.loc[n_blocks > 1, PLOT_COLUMNS])
+    return df[pd.MultiIndex.from_frame(df.index.to_frame()[PLOT_COLUMNS]).isin(kept)]
+
+
 def low_phylum_check(bacteria, abundances):
     """
     `same_genus` without the plots in which only one of the two bacterial samples
-    has a low share of the phylum in LOW_PHYLUM, and without the genera of this
-    phylum. `bacteria` is the long table, `abundances` the relative abundances per
-    kingdom. One row per kingdom, data set, and level.
+    has a low share of the phylum in LOW_PHYLUM (and without treatments that are
+    then left in one block), and without the genera of this phylum. `bacteria` is
+    the long table, `abundances` the relative abundances per kingdom. One row per
+    kingdom, data set, and level.
     """
     phylum, _ = LOW_PHYLUM["Bacteria"]
     n_flags = low_phylum_flags(bacteria, "Bacteria").groupby(PLOT_COLUMNS).nunique()
@@ -222,7 +231,11 @@ def low_phylum_check(bacteria, abundances):
         plots = pd.MultiIndex.from_frame(df.index.to_frame()[PLOT_COLUMNS])
         data_sets += [
             (kingdom, "All plots", df),
-            (kingdom, "Without mismatched plots", df[~plots.isin(mismatched)]),
+            (
+                kingdom,
+                "Without mismatched plots",
+                without_single_block_cells(df[~plots.isin(mismatched)]),
+            ),
         ]
     data_sets.append(
         (

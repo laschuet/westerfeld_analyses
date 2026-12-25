@@ -135,7 +135,9 @@ def center(df, key, train):
     """Subtract per-`key` means estimated on the rows in `train` (boolean)."""
     df = pd.DataFrame(df).reset_index(drop=True)
     means = df[train].groupby(key[train]).mean().reindex(key)
-    means = means.fillna(df[train].mean()).to_numpy()
+    if means.isna().any(axis=None):
+        raise ValueError("Groups without training rows.")
+    means = means.to_numpy()
     return df.to_numpy() - means, means
 
 
